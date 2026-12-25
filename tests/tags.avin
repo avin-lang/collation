@@ -2,7 +2,10 @@ module tests
 
 // Tags: which rules each leads to, what is refused, and options beside a tag's own keywords.
 import dev.avinlang.collation
-import dev.avinlang.collation.{CaseFirst, Collator, CollatorOptions, ErrorKind, Punctuation, Strength}
+
+import dev.avinlang.collation.{
+  CaseFirst, Collator, CollatorOptions, ErrorKind, Punctuation, Strength
+}
 
 private refusal(tag: string, options: CollatorOptions = CollatorOptions()) -> string =
   s"${Collator.of(tag, options).err.get}"
@@ -39,7 +42,10 @@ malformedTags()
     refusal("swedish language"),
     "\"swedish language\" is not a language tag: `swedish language` is out of place at byte 0",
   )
-  assertEq(refusal("svenskaspråket"), "\"svenskaspråket\" is not a language tag: `svenskaspråket` is out of place at byte 0")
+  assertEq(
+    refusal("svenskaspråket"),
+    "\"svenskaspråket\" is not a language tag: `svenskaspråket` is out of place at byte 0",
+  )
   val e = Collator.of("sv-u").err.get
   assertEq((e.kind, e.offset), (ErrorKind.MalformedTag, 3))
 
@@ -63,22 +69,36 @@ optionsOverTag()
 optionsPlacement()
   val letters = CollatorOptions(Strength.Primary)
   for tag in [
-    "sv", "sv-u-attr", "sv-u-attr-kn", "sv-x-u-mine", "sv-u-kn-x-ks", "sv-u-attr-x-mine",
-    "sv-t-en-u-kn", "sv-u-kn-t-en", "sv-t-en", "x-u-mine", "und",
+    "sv",
+    "sv-u-attr",
+    "sv-u-attr-kn",
+    "sv-x-u-mine",
+    "sv-u-kn-x-ks",
+    "sv-u-attr-x-mine",
+    "sv-t-en-u-kn",
+    "sv-u-kn-t-en",
+    "sv-t-en",
+    "x-u-mine",
+    "und",
   ]
     val c = Collator(tag, letters)
     assertSame(c, "e", "É")
     assertEq((c.tag, c.options), (tag, letters))
     assertEq(c.compare("z", "å"), if tag startsWith "sv" then -1 else 1, tag)
 
-@test("a tag older than the rules for tags works alone, and with options is an error, not other rules")
+@test(
+  "a tag older than the rules for tags works alone, and with options is an error, not other rules"
+)
 irregularTags()
   assertEq(source("no-bok"), "no standard")
   assertEq(
     refusal("no-bok", CollatorOptions(numeric = true)),
     "the irregular tag \"no-bok\" takes no options at byte 0",
   )
-  assertEq(Collator.of("i-klingon", CollatorOptions(numeric = true)).err.get.kind, ErrorKind.IrregularTag)
+  assertEq(
+    Collator.of("i-klingon", CollatorOptions(numeric = true)).err.get.kind,
+    ErrorKind.IrregularTag,
+  )
 
 @test("each option equals its keyword")
 optionsAreKeywords()
@@ -96,7 +116,11 @@ optionsAreKeywords()
     (CollatorOptions(numeric = true), "kn"),
   ]
   for (options, keyword) in pairs
-    assertEq(texts map Collator("da", options).key, texts map Collator(s"da-u-$keyword").key, keyword)
+    assertEq(
+      texts map Collator("da", options).key,
+      texts map Collator(s"da-u-$keyword").key,
+      keyword,
+    )
 
 @test("the versions of the data")
 versions()

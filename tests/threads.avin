@@ -19,14 +19,15 @@ atOnce()
   val threads = Vector.tabulate(
     8,
     i -> spawn(() -> (0..<200) forall (_ ->
-      (if i % 2 == 0 then Names sortBy c.key else Names sortWith c.compare) == InOrder)),
+      (if i rem 2 == 0 then Names sortBy c.key else Names sortWith c.compare) == InOrder)),
   )
   for t in threads do assert(t.join())
 
 @test("several threads make collators and use them at once")
 makingAtOnce()
   val tags = ["sv", "da", "de-u-co-phonebk", "zh", "en", "sv", "es-u-co-trad", "et"]
-  val threads = tags.map(tag -> spawn(() -> (0..<20).map(_ -> Collator(tag).key("Ångström")).toVector))
+  val threads =
+    tags.map(tag -> spawn(() -> (0..<20).map(_ -> Collator(tag).key("Ångström")).toVector))
   for (tag, t) in tags.zip(threads)
     assertEq(t.join(), Vector.fill(20, Collator(tag).key("Ångström")), tag)
 

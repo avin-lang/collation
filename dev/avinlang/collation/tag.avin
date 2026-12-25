@@ -6,7 +6,8 @@ private data ExtendedTag(text: string, addedAt: int, added: int)
 
 impl ExtendedTag
   // The offset in the tag as it was given of what is at `offset` in this one.
-  private original(offset: int) -> int = if offset >= addedAt + added then offset - added else offset
+  private original(offset: int) -> int =
+    if offset >= addedAt + added then offset - added else offset
 
 // `tag`, which is well formed, with `keywords` (`-ks-level1-kn-true`) ahead of any keywords of its
 // own: of a keyword given twice the first one counts. An extension stands before a private-use part

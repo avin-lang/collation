@@ -7,11 +7,12 @@ import dev.avinlang.collation.{Collator, CollatorOptions}
 // two is given first, by comparison and by key, and that sorting them shuffled puts them back.
 assertOrder(collator: Collator, texts: Vector[string])
   val keys = texts map collator.key
-  for i in 0..<texts.length; j in 0..<texts.length
-    val expected = i.compare(j)
-    val pair = s"${collator.tag}: `${texts(i)}` and `${texts(j)}`"
-    assertEq(collator.compare(texts(i), texts(j)), expected, pair)
-    assertEq(keys(i).compare(keys(j)), expected, s"keys of $pair")
+  for i in 0..<texts.length
+    for j in 0..<texts.length
+      val expected = i.compare(j)
+      val pair = s"${collator.tag}: `${texts(i)}` and `${texts(j)}`"
+      assertEq(collator.compare(texts(i), texts(j)), expected, pair)
+      assertEq(keys(i).compare(keys(j)), expected, s"keys of $pair")
   val shuffled = Random(7).shuffle(texts)
   assertEq(shuffled sortBy collator.key, texts)
   assertEq(shuffled sortWith collator.compare, texts)

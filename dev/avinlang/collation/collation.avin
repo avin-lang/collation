@@ -102,9 +102,11 @@ object Collator
     val full = extended(tag, options.keywords)
     // An irregular tag stops being one with anything after it, and would lead to other rules.
     if sourceOf(full.text) != Ok(source)
-      return Err(
-        CollatorError(ErrorKind.IrregularTag, s"the irregular tag \"$tag\" takes no options", 0)
-      )
+      return Err(CollatorError(
+        ErrorKind.IrregularTag,
+        s"the irregular tag \"$tag\" takes no options",
+        0,
+      ))
     rulesOf(full.text) match
       Ok(found) ->
         val (locale, order) = source.splitOnce("/").get

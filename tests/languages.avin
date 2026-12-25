@@ -16,7 +16,10 @@ english()
 
 @test("Swedish: å, ä and ö after z in that order, w a letter after v, ü as y")
 swedish()
-  assertOrder("sv", ["Andersson", "Vik", "Wallin", "Yngve", "Zetterberg", "Ångström", "Ärlig", "Öberg"])
+  assertOrder(
+    "sv",
+    ["Andersson", "Vik", "Wallin", "Yngve", "Zetterberg", "Ångström", "Ärlig", "Öberg"],
+  )
   assertOrder("sv", ["Lyberg", "Lüders", "Lyza"])
 
 @test("Swedish in its older order counts w as v")

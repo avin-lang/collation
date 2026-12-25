@@ -20,7 +20,10 @@ readmeComparing()
 @test("the README's languages: a fallback, a phone book, an unknown language and Greek's scripts")
 readmeLanguages()
   assertEq(Collator("de-CH").locale, "root")
-  assertEq((Collator("de-u-co-phonebk").locale, Collator("de-u-co-phonebk").order), ("de", "phonebook"))
+  assertEq(
+    (Collator("de-u-co-phonebk").locale, Collator("de-u-co-phonebk").order),
+    ("de", "phonebook"),
+  )
   assertEq(Collator("tlh").locale, "root")
   assertOrder("de-u-co-phonebk", ["Aerger", "Ärger"])
   assertOrder("el", ["ω", "a"])

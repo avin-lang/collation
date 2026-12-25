@@ -5,7 +5,10 @@ import avin.random.Random
 import avin.time
 import dev.avinlang.collation.Collator
 
-val Starts = ["An", "Ber", "Åke", "Ö", "Mül", "Sö", "Évan", "Gar", "Lind", "Šim", "Ñu", "Wal", "zu ", "O'"]
+val Starts = [
+  "An", "Ber", "Åke", "Ö", "Mül", "Sö", "Évan", "Gar", "Lind", "Šim", "Ñu", "Wal", "zu ", "O'"
+]
+
 val Middles = ["der", "ström", "berg", "lén", "ça", "gren", "ni", "ing", "ß", "aa", "ll", "ch"]
 val Ends = ["son", "sen", "man", "", "ová", "ez", "qvist", "mäki", "-Holm", "é"]
 

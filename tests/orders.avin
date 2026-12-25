@@ -14,7 +14,10 @@ strengths()
   val secondary = rootWith(CollatorOptions(Strength.Secondary))
   assertOrder(secondary, ["resume", "résumé"])
   assertSame(secondary, "résumé", "Résumé")
-  assertOrder(rootWith(CollatorOptions(Strength.Tertiary)), ["resume", "Resume", "résumé", "Résumé"])
+  assertOrder(
+    rootWith(CollatorOptions(Strength.Tertiary)),
+    ["resume", "Resume", "résumé", "Résumé"],
+  )
 
 @test("texts that differ only in characters without weight tie, unless every code point counts")
 tieBreak()
@@ -35,8 +38,14 @@ punctuation()
 
 @test("case first: small letters or capitals, and Danish's own choice undone")
 caseFirst()
-  assertOrder(rootWith(CollatorOptions(caseFirst = CaseFirst.Lower)), ["polish", "Polish", "polished"])
-  assertOrder(rootWith(CollatorOptions(caseFirst = CaseFirst.Upper)), ["Polish", "polish", "Polished"])
+  assertOrder(
+    rootWith(CollatorOptions(caseFirst = CaseFirst.Lower)),
+    ["polish", "Polish", "polished"],
+  )
+  assertOrder(
+    rootWith(CollatorOptions(caseFirst = CaseFirst.Upper)),
+    ["Polish", "polish", "Polished"],
+  )
   assertOrder(Collator("da", CollatorOptions(caseFirst = CaseFirst.Lower)), ["bo", "Bo"])
 
 @test("numeric: a run of digits is a number, whatever its length or leading zeros")
@@ -48,12 +57,13 @@ numeric()
 
 @test("canonically equal texts are equal, at every strength")
 normalization()
-  for strength in [Strength.Primary, Strength.Tertiary, Strength.Identical]; tag in ["root", "sv"]
-    val c = Collator(tag, CollatorOptions(strength))
-    assertSame(c, "\u{C5}ngström", "A\u{30A}ngstro\u{308}m")
-    assertSame(c, "\u{212B}", "\u{C5}")
-    assertSame(c, "a\u{323}\u{307}", "a\u{307}\u{323}")
-    assertSame(c, "\u{AC00}", "\u{1100}\u{1161}")
+  for strength in [Strength.Primary, Strength.Tertiary, Strength.Identical]
+    for tag in ["root", "sv"]
+      val c = Collator(tag, CollatorOptions(strength))
+      assertSame(c, "\u{C5}ngström", "A\u{30A}ngstro\u{308}m")
+      assertSame(c, "\u{212B}", "\u{C5}")
+      assertSame(c, "a\u{323}\u{307}", "a\u{307}\u{323}")
+      assertSame(c, "\u{AC00}", "\u{1100}\u{1161}")
   assertOrder("sv", ["zz", "A\u{30A}ngstrom"])
 
 @test("the empty text comes first and equals itself")
@@ -76,9 +86,9 @@ kinds()
 @test("a text of a million characters")
 longText()
   val c = Collator("sv")
-  val long = "Åse ".repeat(250000)
-  assertSame(c, long, long)
-  assertOrder(c, [long, long + "a", long + "b"])
+  val text = "Åse ".repeat(250000)
+  assertSame(c, text, text)
+  assertOrder(c, [text, text + "a", text + "b"])
 
 @test("a key is a value: compared with operators, hashed, and the key of a map")
 keysAreValues()
