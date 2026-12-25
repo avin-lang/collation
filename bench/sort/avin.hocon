@@ -1,0 +1,5 @@
+package { name = "collation-sort-bench", version = "0.1.0" }
+
+dependencies {
+  collation { path = "../.." }
+}

@@ -1,0 +1,37 @@
+module dev.avinlang.collation
+
+// What kind of thing is wrong with a language tag.
+data ErrorKind
+  // The tag is not formed as BCP 47 has it: a part is empty, too long, repeated or out of place.
+  MalformedTag
+  // A keyword of the tag's `-u-` extension has a value it does not take, as in `sv-u-ks-level9`.
+  BadKeyword
+  // Options were given with one of the few irregular tags older than BCP 47, such as `no-bok`, which
+  // has no place for them. The language's present tag, here `nb`, takes them.
+  IrregularTag
+
+// Why a collator could not be made: the kind of fault, what was found, and the offset in the tag's
+// bytes of the part at fault.
+data CollatorError(kind: ErrorKind, message: string, offset: int)
+
+impl Error for CollatorError
+
+// An error displays as its message and its place: `"sv--FI" is not a language tag: it has an empty
+// part at byte 3`.
+impl Display for CollatorError
+  display(out: Writer, spec: FormatSpec) = out.writeField(s"$message at byte $offset", spec)
+
+// The error for a tag that is not well formed, whose part at `offset` is at fault.
+private malformed(tag: string, offset: int) -> CollatorError
+  val part = tag.slice(offset, partEnd(tag, offset))
+  val why = if part.isEmpty then "it has an empty part" else s"`$part` is out of place"
+  CollatorError(ErrorKind.MalformedTag, s"\"$tag\" is not a language tag: $why", offset)
+
+// The error for a keyword at `offset` whose value is not one it takes.
+private badKeyword(tag: string, offset: int) -> CollatorError
+  val key = tag.slice(offset, partEnd(tag, offset))
+  CollatorError(
+    ErrorKind.BadKeyword,
+    s"\"$tag\" gives the keyword `$key` a value it does not take",
+    offset,
+  )

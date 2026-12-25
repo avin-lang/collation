@@ -1,0 +1,33 @@
+// Sorting speed: 10,000 made-up names, sorted by key and by comparison in three languages, each with
+// a collator made for the sort, so that the first line of each is what a program that sorts once
+// waits for. Run it built with `-O2`: `avin run bench/sort -O2`.
+import avin.random.Random
+import avin.time
+import dev.avinlang.collation.Collator
+
+val Starts = ["An", "Ber", "Åke", "Ö", "Mül", "Sö", "Évan", "Gar", "Lind", "Šim", "Ñu", "Wal", "zu ", "O'"]
+val Middles = ["der", "ström", "berg", "lén", "ça", "gren", "ni", "ing", "ß", "aa", "ll", "ch"]
+val Ends = ["son", "sen", "man", "", "ová", "ez", "qvist", "mäki", "-Holm", "é"]
+
+names(count: int) -> Vector[string]
+  val rng = Random(42)
+  Vector.tabulate(
+    count,
+    _ -> rng.choose(Starts) + rng.choose(Middles) + rng.choose(Middles) + rng.choose(Ends),
+  )
+
+milliseconds[T](body: -> T) -> (T, real)
+  val start = time.monotonic()
+  val value = body
+  (value, real((time.monotonic() - start).micros) / 1000.0)
+
+main()
+  val all = names(10000)
+  val (_, plain) = milliseconds(all.sorted)
+  println(s"by code point: $plain ms")
+  for tag in ["en", "sv", "de-u-co-phonebk", "zh"]
+    val (collator, made) = milliseconds(Collator(tag))
+    val (byKey, first) = milliseconds(all sortBy collator.key)
+    val (byCompare, compared) = milliseconds(all sortWith collator.compare)
+    assertEq(byKey, byCompare)
+    println(s"$tag: made in $made ms, sorted by key in $first ms, by compare in $compared ms")

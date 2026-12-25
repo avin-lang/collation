@@ -1,0 +1,113 @@
+// Sorting text the way a language's dictionary does. A [`Collator`] is made from a language's tag,
+// and compares texts or gives each a [`SortKey`]:
+//
+// ```
+// import dev.avinlang.collation.Collator
+//
+// main()
+//   val names = ["Zorn", "Ångström", "Évans", "Ärlig", "Eriksson"]
+//   println(names sortBy Collator("sv").key) // prints [Eriksson, Évans, Zorn, Ångström, Ärlig]
+//   println(names sortBy Collator("en").key) // prints [Ångström, Ärlig, Eriksson, Évans, Zorn]
+// ```
+//
+// The order is that of the Unicode Collation Algorithm (UTS #10) with the rules CLDR has for each
+// language, and is the same on every machine: nothing is asked of the operating system.
+module dev.avinlang.collation
+
+import avin.threads.Mutex
+
+// The version of Unicode whose characters and weights the orders are made from, such as `18.0.0`.
+@sysl("sh.sysl.unicode.collation.cldr_root_version")
+val unicodeVersion: string
+
+// The version of CLDR whose rules for each language are used, such as `49`.
+@sysl("sh.sysl.unicode.collation.locales.cldr_collation_version")
+val cldrVersion: string
+
+// The rules of one language, ready for use.
+@sysl("sh.sysl.unicode.collation.Collation")
+private class Rules
+  compare(a: string, b: string) -> int
+  sortKey(text: string) -> Array[byte]
+
+@sysl("sh.sysl.unicode.collation.LocaleReason")
+private data TagFaultKind
+  Malformed
+  BadKeywordValue
+  BadRules
+
+@sysl("sh.sysl.unicode.collation.LocaleError")
+private data TagFault(reason: TagFaultKind, offset: int)
+
+@sysl("sh.sysl.unicode.collation.collator")
+private rulesOf(tag: string) -> Result[Rules, TagFault]
+
+// The rules a tag leads to, as `locale/order`: `de/phonebook`, `root/standard`.
+@sysl("sh.sysl.unicode.collation.collator_source")
+private sourceOf(tag: string) -> Result[string, TagFault]
+
+// The order of a language: `compare` tells which of two texts comes first, and `key` gives a text's
+// place in the order as a value to keep. Both suit the sorting methods of every sequence as they are:
+//
+// ```
+// import dev.avinlang.collation.Collator
+//
+// main()
+//   val swedish = Collator("sv")
+//   val names = ["Öberg", "Zorn", "Åberg"]
+//   println(names sortBy swedish.key)       // prints [Zorn, Åberg, Öberg]
+//   println(names sortWith swedish.compare) // prints [Zorn, Åberg, Öberg]
+// ```
+//
+// Making a collator reads its language's rules, so make one and keep it. It never changes, and any
+// number of threads may use one at once; they take turns, so threads with much to sort do better with
+// a collator each, or with keys, which need no collator to be compared.
+//
+// - `tag`: The tag it was made from, as it was given.
+// - `locale`: The tag of the language whose rules were found: `de` for `de-CH`, and `root` where the
+//   language has no rules of its own, whether because the common order suits it, as it does English,
+//   or because it is unknown.
+// - `order`: Which of the language's orders it is: `standard` for most, and such as `phonebook` for
+//   `de-u-co-phonebk`.
+// - `options`: The options it was made with.
+class Collator private (
+    private val rules: Mutex[Rules],
+    val tag: string,
+    val locale: string,
+    val order: string,
+    val options: CollatorOptions,
+): Sendable
+  // -1 where `a` comes before `b`, 1 where it comes after, and 0 where the collator holds them equal.
+  compare(a: string, b: string) -> int = rules.with(r -> r.compare(a, b))
+
+  // The place of `text` in the order: `key(a) < key(b)` wherever `compare(a, b)` is -1.
+  key(text: string) -> SortKey = SortKey(rules.with(r -> r.sortKey(text).toArraySeq))
+
+// Making collators from language tags.
+object Collator
+  // The collator of `tag`, for a tag written in the program: one that is refused traps with the
+  // error's message. `Collator.of` gives the error for a tag that comes from elsewhere.
+  apply(tag: string, options: CollatorOptions = CollatorOptions()) -> Collator =
+    Collator.of(tag, options) match
+      Ok(c) -> c
+      Err(e) -> fail(s"$e")
+
+  // The collator of the language `tag` names, a BCP 47 tag such as `sv`, `pt-BR` or `zh-Hant`, in
+  // capitals or not. A tag may choose another of the language's orders and set every option CLDR
+  // knows in its `-u-` extension: `de-u-co-phonebk`, `el-u-kr-latn-grek`. A language with no rules of
+  // its own, an unknown one among them, has the common order of every language, `root`; only a tag
+  // that is no tag at all is an error.
+  of(tag: string, options: CollatorOptions = CollatorOptions()) -> Result[Collator, CollatorError]
+    val source = sourceOf(tag).mapErr(e -> malformed(tag, e.offset))?
+    val full = extended(tag, options.keywords)
+    // An irregular tag stops being one with anything after it, and would lead to other rules.
+    if sourceOf(full.text) != Ok(source)
+      return Err(
+        CollatorError(ErrorKind.IrregularTag, s"the irregular tag \"$tag\" takes no options", 0)
+      )
+    rulesOf(full.text) match
+      Ok(found) ->
+        val (locale, order) = source.splitOnce("/").get
+        Ok(Collator(Mutex(found), tag, locale.replace("_", "-"), order, options))
+      Err(TagFault(BadKeywordValue, offset)) -> Err(badKeyword(tag, full.original(offset)))
+      Err(e) -> fail(s"the rules of $source were refused: $e")

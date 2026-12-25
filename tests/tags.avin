@@ -1,0 +1,103 @@
+module tests
+
+// Tags: which rules each leads to, what is refused, and options beside a tag's own keywords.
+import dev.avinlang.collation
+import dev.avinlang.collation.{CaseFirst, Collator, CollatorOptions, ErrorKind, Punctuation, Strength}
+
+private refusal(tag: string, options: CollatorOptions = CollatorOptions()) -> string =
+  s"${Collator.of(tag, options).err.get}"
+
+private source(tag: string) -> string
+  val c = Collator(tag)
+  s"${c.locale} ${c.order}"
+
+@test("a collator tells the language whose rules were found and which of its orders it has")
+sources()
+  assertEq(source("sv"), "sv standard")
+  assertEq(source("sv-FI"), "sv standard")
+  assertEq(source("de-u-co-phonebk"), "de phonebook")
+  assertEq(source("de-AT-u-co-phonebk"), "de-AT phonebook")
+  assertEq(source("zh"), "zh pinyin")
+  assertEq(source("zh-TW"), "zh stroke")
+
+@test("a language with no rules of its own, an unknown one and an unknown order fall back")
+fallback()
+  for tag in ["en", "und", "root", "tlh", "x-mine"] do assertEq(source(tag), "root standard", tag)
+  assertEq(source("sv-u-co-phonebk"), "sv standard")
+  assertOrder("tlh", ["Ångström", "Zuck"])
+
+@test("case and underscores in a tag make no difference, and the tag is kept as it was given")
+spelling()
+  assertEq(source("DE_at_U_co_PHONEBK"), "de-AT phonebook")
+  assertEq(Collator("SV_fi").tag, "SV_fi")
+
+@test("a tag that is not one is an error that says where")
+malformedTags()
+  assertEq(refusal("sv--FI"), "\"sv--FI\" is not a language tag: it has an empty part at byte 3")
+  assertEq(refusal(""), "\"\" is not a language tag: it has an empty part at byte 0")
+  assertEq(
+    refusal("swedish language"),
+    "\"swedish language\" is not a language tag: `swedish language` is out of place at byte 0",
+  )
+  assertEq(refusal("svenskaspråket"), "\"svenskaspråket\" is not a language tag: `svenskaspråket` is out of place at byte 0")
+  val e = Collator.of("sv-u").err.get
+  assertEq((e.kind, e.offset), (ErrorKind.MalformedTag, 3))
+
+@test("a keyword's bad value is an error that names the keyword where the tag has it")
+badKeywords()
+  assertEq(
+    refusal("sv-u-ks-level9"),
+    "\"sv-u-ks-level9\" gives the keyword `ks` a value it does not take at byte 5",
+  )
+  val e = Collator.of("sv-u-kn-ks-level9", CollatorOptions(numeric = true)).err.get
+  assertEq((e.kind, e.offset), (ErrorKind.BadKeyword, 8))
+
+@test("options override the same keywords of the tag and leave its others")
+optionsOverTag()
+  val c = Collator("de-u-co-phonebk-ks-level3", CollatorOptions(Strength.Primary, numeric = true))
+  assertEq((c.locale, c.order), ("de", "phonebook"))
+  assertSame(c, "Müller", "MUELLER")
+  assertOrder(c, ["Haus 9", "Haus 10"])
+
+@test("options go into a tag with attributes, a private part, another extension or nothing but one")
+optionsPlacement()
+  val letters = CollatorOptions(Strength.Primary)
+  for tag in [
+    "sv", "sv-u-attr", "sv-u-attr-kn", "sv-x-u-mine", "sv-u-kn-x-ks", "sv-u-attr-x-mine",
+    "sv-t-en-u-kn", "sv-u-kn-t-en", "sv-t-en", "x-u-mine", "und",
+  ]
+    val c = Collator(tag, letters)
+    assertSame(c, "e", "É")
+    assertEq((c.tag, c.options), (tag, letters))
+    assertEq(c.compare("z", "å"), if tag startsWith "sv" then -1 else 1, tag)
+
+@test("a tag older than the rules for tags works alone, and with options is an error, not other rules")
+irregularTags()
+  assertEq(source("no-bok"), "no standard")
+  assertEq(
+    refusal("no-bok", CollatorOptions(numeric = true)),
+    "the irregular tag \"no-bok\" takes no options at byte 0",
+  )
+  assertEq(Collator.of("i-klingon", CollatorOptions(numeric = true)).err.get.kind, ErrorKind.IrregularTag)
+
+@test("each option equals its keyword")
+optionsAreKeywords()
+  val texts = ["co-op", "coop", "Co-op", "CO OP", "coöp", "co-op 9", "co-op 10", "coat"]
+  val pairs = [
+    (CollatorOptions(Strength.Primary), "ks-level1"),
+    (CollatorOptions(Strength.Secondary), "ks-level2"),
+    (CollatorOptions(Strength.Tertiary), "ks-level3"),
+    (CollatorOptions(Strength.Quaternary), "ks-level4"),
+    (CollatorOptions(Strength.Identical), "ks-identic"),
+    (CollatorOptions(punctuation = Punctuation.Ignored), "ka-shifted"),
+    (CollatorOptions(punctuation = Punctuation.Counted), "ka-noignore"),
+    (CollatorOptions(caseFirst = CaseFirst.Upper), "kf-upper"),
+    (CollatorOptions(caseFirst = CaseFirst.Lower), "kf-lower"),
+    (CollatorOptions(numeric = true), "kn"),
+  ]
+  for (options, keyword) in pairs
+    assertEq(texts map Collator("da", options).key, texts map Collator(s"da-u-$keyword").key, keyword)
+
+@test("the versions of the data")
+versions()
+  assertEq((collation.unicodeVersion, collation.cldrVersion), ("18.0.0", "49"))

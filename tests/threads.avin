@@ -1,0 +1,38 @@
+module tests
+
+import avin.threads.spawn
+import dev.avinlang.collation.{Collator, CollatorOptions, SortKey, Strength}
+
+private val Names = ["Öberg", "Zorn", "Åberg", "Ärlig", "Berg"]
+private val InOrder = ["Berg", "Zorn", "Åberg", "Ärlig", "Öberg"]
+
+@test("a collator made here is used on another thread, and here again after")
+oneThenAnother()
+  val c = Collator("sv")
+  assertEq(Names sortBy c.key, InOrder)
+  assertEq(spawn(() -> Names sortBy c.key).join(), InOrder)
+  assertEq(Names sortWith c.compare, InOrder)
+
+@test("several threads use one collator at once")
+atOnce()
+  val c = Collator("sv")
+  val threads = Vector.tabulate(
+    8,
+    i -> spawn(() -> (0..<200) forall (_ ->
+      (if i % 2 == 0 then Names sortBy c.key else Names sortWith c.compare) == InOrder)),
+  )
+  for t in threads do assert(t.join())
+
+@test("several threads make collators and use them at once")
+makingAtOnce()
+  val tags = ["sv", "da", "de-u-co-phonebk", "zh", "en", "sv", "es-u-co-trad", "et"]
+  val threads = tags.map(tag -> spawn(() -> (0..<20).map(_ -> Collator(tag).key("Ångström")).toVector))
+  for (tag, t) in tags.zip(threads)
+    assertEq(t.join(), Vector.fill(20, Collator(tag).key("Ångström")), tag)
+
+@test("a collator made on another thread is given back, and a key crosses as a value")
+handedBack()
+  val c = spawn(() -> Collator("sv")).join()
+  val key = spawn(() -> c.key("Åberg")).join()
+  assertEq(key, c.key("Åberg"))
+  assert(spawn(() -> key > c.key("Zorn")).join())

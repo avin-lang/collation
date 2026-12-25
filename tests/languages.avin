@@ -1,0 +1,76 @@
+module tests
+
+// The order of each language with words of its own.
+import dev.avinlang.collation.Collator
+
+@test("the root order: accents and case matter only between words equal without them")
+rootOrder()
+  assertOrder(
+    "root",
+    ["", "42", "Ångström", "cote", "coté", "côte", "côté", "Évans", "polish", "Polish", "Zuck"],
+  )
+
+@test("English has the root order, so Ångström and Évans come before Zuck")
+english()
+  assertOrder("en", ["Adams", "Ångström", "Eriksson", "Évans", "Ewing", "Zuck"])
+
+@test("Swedish: å, ä and ö after z in that order, w a letter after v, ü as y")
+swedish()
+  assertOrder("sv", ["Andersson", "Vik", "Wallin", "Yngve", "Zetterberg", "Ångström", "Ärlig", "Öberg"])
+  assertOrder("sv", ["Lyberg", "Lüders", "Lyza"])
+
+@test("Swedish in its older order counts w as v")
+swedishTraditional()
+  assertOrder("sv-u-co-trad", ["Wallin", "Vik", "Wild", "Zorn", "Åberg"])
+
+@test("Finnish: å, ä and ö after z, w a letter after v")
+finnish()
+  assertOrder(
+    "fi",
+    ["Aalto", "Virtanen", "Väisälä", "Wirkkala", "Ylönen", "Zitting", "Åström", "Äijälä", "Öhman"],
+  )
+
+@test("Danish: æ, ø and å after z, aa as å, and capitals before small letters")
+danish()
+  assertOrder("da", ["Andersen", "Zeuthen", "Æbelø", "Østergaard", "Ågård", "Aalborg"])
+  assertOrder("da", ["Bo", "bo"])
+
+@test("Norwegian Bokmål: æ, ø and å after z, aa as å")
+norwegian()
+  assertOrder("nb", ["Andersen", "Zahl", "Ærfugl", "Ødegård", "Ås", "Aasen"])
+  assertEq(Collator("nb").locale, "no")
+
+@test("German: an umlaut is its letter with an accent, and ß is ss")
+german()
+  assertOrder("de", ["Affe", "Arbeit", "Ärger", "Arzt", "Goethe", "Goldmann", "Göthe", "Zoll"])
+  assertOrder("de", ["Strasse", "Straße", "Strassen"])
+
+@test("the German phone book: an umlaut is its letter and an e")
+germanPhoneBook()
+  assertOrder(
+    "de-u-co-phonebk",
+    ["Adler", "Ärger", "Affe", "Arbeit", "Goethe", "Göthe", "Goldmann", "Zoll"],
+  )
+  assertOrder("de-u-co-phonebk", ["Mueller", "Müller", "Muffel", "Muller"])
+
+@test("Spanish: ñ is a letter after n, and ch and ll are not letters")
+spanish()
+  assertOrder("es", ["chico", "cuna", "llama", "lobo", "nube", "ñandú", "oso"])
+
+@test("traditional Spanish: ch is a letter after c and ll one after l")
+spanishTraditional()
+  assertOrder("es-u-co-trad", ["cuna", "chico", "dedo", "lobo", "llama", "nube", "ñandú", "oso"])
+
+@test("Estonian: š, z and ž between s and t, and õ, ä, ö and ü before x")
+estonian()
+  assertOrder(
+    "et",
+    ["sepp", "šokk", "zooloog", "žanr", "tamm", "vesi", "õlu", "äri", "öö", "üks", "xenon", "yen"],
+  )
+
+@test("the same names stand in a different order in each language")
+sameNames()
+  val names = ["Zuck", "Ångström", "Évans", "Aasen"]
+  assertEq(names sortBy Collator("en").key, ["Aasen", "Ångström", "Évans", "Zuck"])
+  assertEq(names sortBy Collator("sv").key, ["Aasen", "Évans", "Zuck", "Ångström"])
+  assertEq(names sortBy Collator("nb").key, ["Évans", "Zuck", "Ångström", "Aasen"])

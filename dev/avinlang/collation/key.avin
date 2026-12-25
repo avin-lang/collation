@@ -1,0 +1,17 @@
+module dev.avinlang.collation
+
+// A text's place in the order of the collator that made it. Two keys of one collator, or of two made
+// from the same tag and options, compare as their texts do, by comparing bytes and nothing else, so a
+// key is worth keeping where a text is compared many times. It is immutable, goes to any thread and
+// may be the key of a map, in which texts the collator holds equal are one key.
+//
+// Keys of different languages or options mean nothing to one another. Nor do keys made with different
+// versions of Unicode's data ([`unicodeVersion`] and [`cldrVersion`]), so an index that keeps the
+// bytes keeps the versions too, and is made again when they change.
+//
+// - `bytes`: The key itself, which orders byte by byte, a key before every longer one it begins, as a
+//   database orders binary columns.
+data SortKey(bytes: ArraySeq[byte])
+
+impl Ord for SortKey
+  compare(other: SortKey) -> int = bytes.compare(other.bytes)

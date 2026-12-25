@@ -1,0 +1,33 @@
+module tests
+
+// The README's examples, with what it says they print.
+import dev.avinlang.collation.{Collator, CollatorOptions, Punctuation, Strength}
+
+@test("the README's first example: by code point, in English and in Swedish")
+readmeFirst()
+  val names = ["Zuck", "Ångström", "Évans", "Ärlig", "Eriksson"]
+  assertEq(names.sorted, ["Eriksson", "Zuck", "Ärlig", "Ångström", "Évans"])
+  assertEq(names sortBy Collator("en").key, ["Ångström", "Ärlig", "Eriksson", "Évans", "Zuck"])
+  assertEq(names sortBy Collator("sv").key, ["Eriksson", "Évans", "Zuck", "Ångström", "Ärlig"])
+
+@test("the README's comparing example")
+readmeComparing()
+  val danish = Collator("da")
+  assertEq(danish.compare("Zeuthen", "Ærø"), -1)
+  assert(danish.key("Zeuthen") < danish.key("Ærø"))
+  assertEq(["Ærø", "Zeuthen", "Aalborg"] sortWith danish.compare, ["Zeuthen", "Ærø", "Aalborg"])
+
+@test("the README's languages: a fallback, a phone book, an unknown language and Greek's scripts")
+readmeLanguages()
+  assertEq(Collator("de-CH").locale, "root")
+  assertEq((Collator("de-u-co-phonebk").locale, Collator("de-u-co-phonebk").order), ("de", "phonebook"))
+  assertEq(Collator("tlh").locale, "root")
+  assertOrder("de-u-co-phonebk", ["Aerger", "Ärger"])
+  assertOrder("el", ["ω", "a"])
+  assertOrder("el-u-kr-latn-grek", ["a", "ω"])
+
+@test("the README's options example")
+readmeOptions()
+  val loose = Collator("en", CollatorOptions(Strength.Primary, Punctuation.Ignored, numeric = true))
+  assertEq(loose.compare("Co-op", "coöp"), 0)
+  assertEq(["step 10", "step-9", "Step 8"] sortBy loose.key, ["Step 8", "step-9", "step 10"])

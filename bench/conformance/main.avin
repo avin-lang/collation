@@ -1,0 +1,41 @@
+// Unicode's conformance test through this package: each line of a `CollationTest_CLDR_*.txt` file is
+// a text that sorts no earlier than the line before it. Give it the two files of CLDR's `common/uca`:
+//
+//     avin run bench/conformance -O2 -- CollationTest_CLDR_NON_IGNORABLE.txt CollationTest_CLDR_SHIFTED.txt
+//
+// It checks `compare` and the keys, and that the two agree. A line with a lone surrogate, which no
+// string holds, is counted and passed over.
+import avin.{fs, process}
+import dev.avinlang.collation.{Collator, CollatorOptions, Punctuation, SortKey, Strength}
+
+// The text a line gives in hexadecimal before its `;`, or `None` for one no string can hold.
+textOf(line: string) -> Option[string]
+  val codes = line.before(";").get.words.map(w -> w.parseInt(16).get)
+  if codes.exists(c -> 0xD800 <= c <= 0xDFFF) then None
+  else Some(codes.map(c -> char(c).toString).mkString)
+
+main(args: Vector[string])
+  var failures = 0
+  for file in args
+    val options = if file contains "SHIFTED"
+      then CollatorOptions(Strength.Quaternary, Punctuation.Ignored)
+      else CollatorOptions(Strength.Tertiary, Punctuation.Counted)
+    val collator = Collator("root", options)
+    var before: Option[(string, SortKey)] = None
+    var checked = 0
+    var skipped = 0
+    for line in fs.readText(file).ok.get.lines
+      if line.nonEmpty and not line.startsWith("#")
+        textOf(line) match
+          None -> skipped += 1
+          Some(text) ->
+            val key = collator.key(text)
+            if before is Some((last, lastKey))
+              val order = collator.compare(last, text)
+              if order > 0 or lastKey.compare(key) != order
+                failures += 1
+                if failures <= 10 then println(s"out of order: $line")
+            before = Some((text, key))
+            checked += 1
+    println(s"$file: $checked texts in order, $skipped passed over, $failures failures so far")
+  if failures > 0 then process.exit(1)

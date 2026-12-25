@@ -1,0 +1,5 @@
+package { name = "collation-conformance", version = "0.1.0" }
+
+dependencies {
+  collation { path = "../.." }
+}

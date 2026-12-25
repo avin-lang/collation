@@ -1,0 +1,28 @@
+module tests
+
+import avin.random.Random
+import dev.avinlang.collation.{Collator, CollatorOptions}
+
+// Asserts that `texts` stand in strictly rising order: each before every later one, whichever of the
+// two is given first, by comparison and by key, and that sorting them shuffled puts them back.
+assertOrder(collator: Collator, texts: Vector[string])
+  val keys = texts map collator.key
+  for i in 0..<texts.length; j in 0..<texts.length
+    val expected = i.compare(j)
+    val pair = s"${collator.tag}: `${texts(i)}` and `${texts(j)}`"
+    assertEq(collator.compare(texts(i), texts(j)), expected, pair)
+    assertEq(keys(i).compare(keys(j)), expected, s"keys of $pair")
+  val shuffled = Random(7).shuffle(texts)
+  assertEq(shuffled sortBy collator.key, texts)
+  assertEq(shuffled sortWith collator.compare, texts)
+
+assertOrder(tag: string, texts: Vector[string]) = assertOrder(Collator(tag), texts)
+
+// Asserts that the collator holds two texts equal, by comparison both ways, by key and by the hash of
+// the key.
+assertSame(collator: Collator, a: string, b: string)
+  val pair = s"${collator.tag}: `$a` and `$b`"
+  assertEq(collator.compare(a, b), 0, pair)
+  assertEq(collator.compare(b, a), 0, pair)
+  assertEq(collator.key(a), collator.key(b), pair)
+  assertEq(collator.key(a).hash, collator.key(b).hash, pair)

@@ -1,0 +1,77 @@
+module dev.avinlang.collation
+
+// How small a difference between two texts still orders them. Each level counts what the ones before
+// it do, and one more kind of difference, which matters only between texts equal so far.
+data Strength
+  // What the language's own rules or the tag say, which is `Tertiary` for almost every language.
+  Default
+  // Letters alone: `resume`, `Résumé` and `RESUME` are equal.
+  Primary
+  // Letters, then accents: `resume` comes before `résumé`, which equals `Résumé`.
+  Secondary
+  // Letters, accents, then case and other variants of a letter.
+  Tertiary
+  // The same, then punctuation where `Punctuation.Ignored` left it out of the levels before.
+  Quaternary
+  // Every level, then the code points of the texts, so that only texts Unicode holds to be the same
+  // are equal. It is the choice for an order that never leaves two different texts tied.
+  Identical
+
+// Whether spaces and punctuation take part in the order.
+data Punctuation
+  // What the language's own rules or the tag say, which is `Counted` for almost every language.
+  Default
+  // Spaces and punctuation come before digits and letters: `de luge` before `deluge`, and `co-op`
+  // before `coat`.
+  Counted
+  // They are passed over, so `co-op` is read as `coop`. Only `Strength.Quaternary` and
+  // `Strength.Identical` tell the two apart.
+  Ignored
+
+// Which of two texts differing only in case comes first.
+data CaseFirst
+  // What the language's own rules or the tag say: small letters first for most, capitals in Danish.
+  Default
+  // Small letters first: `polish`, `Polish`.
+  Lower
+  // Capitals first: `Polish`, `polish`.
+  Upper
+
+// How a collator departs from its language's own order. Each option left at its default leaves the
+// matter to the language, or to the tag where it has a `-u-` extension; one given here overrides both.
+//
+// - `strength`: The smallest difference that orders two texts.
+// - `punctuation`: Whether spaces and punctuation are counted.
+// - `caseFirst`: Whether small letters or capitals come first.
+// - `numeric`: Whether a run of digits is read as a number, so that `item 9` comes before `item 10`.
+//   `false` leaves it to the tag.
+data CollatorOptions(
+    strength: Strength = Strength.Default,
+    punctuation: Punctuation = Punctuation.Default,
+    caseFirst: CaseFirst = CaseFirst.Default,
+    numeric: bool = false,
+)
+
+impl CollatorOptions
+  // The options as the keywords of a tag's `-u-` extension: `-ks-level1-kn-true`, or nothing where
+  // every option is left at its default.
+  private keywords -> string = strengthKeyword(strength) + punctuationKeyword(punctuation) +
+    caseKeyword(caseFirst) + (if numeric then "-kn-true" else "")
+
+private strengthKeyword(strength: Strength) -> string = strength match
+  Strength.Default -> ""
+  Strength.Primary -> "-ks-level1"
+  Strength.Secondary -> "-ks-level2"
+  Strength.Tertiary -> "-ks-level3"
+  Strength.Quaternary -> "-ks-level4"
+  Strength.Identical -> "-ks-identic"
+
+private punctuationKeyword(punctuation: Punctuation) -> string = punctuation match
+  Punctuation.Default -> ""
+  Punctuation.Counted -> "-ka-noignore"
+  Punctuation.Ignored -> "-ka-shifted"
+
+private caseKeyword(caseFirst: CaseFirst) -> string = caseFirst match
+  CaseFirst.Default -> ""
+  CaseFirst.Lower -> "-kf-lower"
+  CaseFirst.Upper -> "-kf-upper"

@@ -1,0 +1,116 @@
+module tests
+
+// The options' effect, the ends of what a text may be, and keys as values.
+import dev.avinlang.collation.{CaseFirst, Collator, CollatorOptions, Punctuation, SortKey, Strength}
+
+private rootWith(options: CollatorOptions) -> Collator = Collator("root", options)
+
+@test("strength: letters, accents, case, and nothing left tied")
+strengths()
+  val primary = rootWith(CollatorOptions(Strength.Primary))
+  assertSame(primary, "resume", "Résumé")
+  assertSame(primary, "resume", "RESUME")
+  assertOrder(primary, ["resume", "resumes"])
+  val secondary = rootWith(CollatorOptions(Strength.Secondary))
+  assertOrder(secondary, ["resume", "résumé"])
+  assertSame(secondary, "résumé", "Résumé")
+  assertOrder(rootWith(CollatorOptions(Strength.Tertiary)), ["resume", "Resume", "résumé", "Résumé"])
+
+@test("texts that differ only in characters without weight tie, unless every code point counts")
+tieBreak()
+  assertSame(Collator("root"), "ab", "a\u{1}b")
+  assertOrder(rootWith(CollatorOptions(Strength.Identical)), ["a\u{1}b", "a\u{2}b", "ab"])
+
+@test("punctuation counted comes before letters, and ignored is passed over")
+punctuation()
+  assertOrder(
+    rootWith(CollatorOptions(punctuation = Punctuation.Counted)),
+    ["co op", "co-op", "coat", "coop"],
+  )
+  val ignored = rootWith(CollatorOptions(punctuation = Punctuation.Ignored))
+  assertOrder(ignored, ["coat", "co-op", "co-ops"])
+  assertSame(ignored, "co-op", "coop")
+  val fourth = rootWith(CollatorOptions(Strength.Quaternary, Punctuation.Ignored))
+  assertOrder(fourth, ["coat", "co op", "co-op", "coop", "co-ops"])
+
+@test("case first: small letters or capitals, and Danish's own choice undone")
+caseFirst()
+  assertOrder(rootWith(CollatorOptions(caseFirst = CaseFirst.Lower)), ["polish", "Polish", "polished"])
+  assertOrder(rootWith(CollatorOptions(caseFirst = CaseFirst.Upper)), ["Polish", "polish", "Polished"])
+  assertOrder(Collator("da", CollatorOptions(caseFirst = CaseFirst.Lower)), ["bo", "Bo"])
+
+@test("numeric: a run of digits is a number, whatever its length or leading zeros")
+numeric()
+  assertOrder(rootWith(CollatorOptions()), ["item 10", "item 9"])
+  val c = rootWith(CollatorOptions(numeric = true))
+  assertOrder(c, ["item 9", "item 10", "item 100000000000000000000000", "item x"])
+  assertSame(c, "item 9", "item 009")
+
+@test("canonically equal texts are equal, at every strength")
+normalization()
+  for strength in [Strength.Primary, Strength.Tertiary, Strength.Identical]; tag in ["root", "sv"]
+    val c = Collator(tag, CollatorOptions(strength))
+    assertSame(c, "\u{C5}ngström", "A\u{30A}ngstro\u{308}m")
+    assertSame(c, "\u{212B}", "\u{C5}")
+    assertSame(c, "a\u{323}\u{307}", "a\u{307}\u{323}")
+    assertSame(c, "\u{AC00}", "\u{1100}\u{1161}")
+  assertOrder("sv", ["zz", "A\u{30A}ngstrom"])
+
+@test("the empty text comes first and equals itself")
+emptyText()
+  assertOrder("sv", ["", " ", "a"])
+  assertSame(Collator("sv"), "", "")
+  assertSame(Collator("sv"), "", "\u{1}")
+
+@test("symbols, emoji, digits, letters of several scripts, Han and unassigned characters")
+kinds()
+  assertOrder(
+    "root",
+    ["_", "-", "$", "7", "a", "ω", "я", "א", "ا", "あ", "一", "丁", "\u{2FFFE}", "\u{10FFFF}"],
+  )
+  assertOrder("root", ["😀", "👍🏽", "1", "a"].sortBy(Collator("root").key))
+  assert(Collator("root").compare("😀", "0") < 0)
+  assert(Collator("root").compare("👍", "👍🏽") <= 0)
+  assertOrder(rootWith(CollatorOptions(Strength.Identical)), ["👍", "👍🏽"])
+
+@test("a text of a million characters")
+longText()
+  val c = Collator("sv")
+  val long = "Åse ".repeat(250000)
+  assertSame(c, long, long)
+  assertOrder(c, [long, long + "a", long + "b"])
+
+@test("a key is a value: compared with operators, hashed, and the key of a map")
+keysAreValues()
+  val c = Collator("sv", CollatorOptions(Strength.Primary))
+  assert(c.key("zebra") < c.key("ås"))
+  assert(c.key("ås") >= c.key("ÅS"))
+  assertEq(c.key("ås").max(c.key("zebra")), c.key("Ås"))
+  val counts = ["Ek", "ek", "Ås", "EK"].groupBy(c.key)
+  assertEq(counts.size, 2)
+  assertEq(counts.get(c.key("eK")), Some(["Ek", "ek", "EK"]))
+
+@test("a key made again from its bytes is the same key")
+keysFromBytes()
+  val key = Collator("sv").key("Ångström")
+  assertEq(SortKey(key.bytes.toVector.toArraySeq), key)
+  assertEq(SortKey([]), Collator("sv").key("\u{1}").min(SortKey([])))
+
+@test("two collators of one tag and options make the same keys")
+keysAcrossCollators() =
+  assertEq(Collator("de-u-co-phonebk").key("Müller"), Collator("de-u-co-phonebk").key("Müller"))
+
+@test("sorting keeps equal texts in the order they came")
+stable()
+  val c = Collator("sv", CollatorOptions(Strength.Primary))
+  val names = ["ek", "Ek", "al", "EK", "AL"]
+  assertEq(names sortBy c.key, ["al", "AL", "ek", "Ek", "EK"])
+  assertEq(names sortWith c.compare, ["al", "AL", "ek", "Ek", "EK"])
+
+data Entry(word: string, page: int)
+
+@test("sorting values by a text in them")
+sortingEntries()
+  val c = Collator("sv")
+  val index = [Entry("ö", 3), Entry("zon", 9), Entry("å", 1), Entry("zon", 2)]
+  assertEq(index.sortBy(e -> (c.key(e.word), e.page)).map(e -> e.page), [2, 9, 1, 3])

@@ -1,3 +1,167 @@
 # collation
 
-Sorting text the way a language's dictionary does, for avin.
+Sorting text the way a language's dictionary does, for avin. Sorted by code point, `Ångström` and
+`Évans` come after `Zuck`; a reader looks for them under A and E in English, and for `Ångström` after Z
+in Swedish. This package gives each language its own order, by the Unicode Collation Algorithm
+([UTS #10](https://www.unicode.org/reports/tr10/)) with the rules
+[CLDR](https://cldr.unicode.org) has for it.
+
+```avin run
+import dev.avinlang.collation.Collator
+
+main()
+  val names = ["Zuck", "Ångström", "Évans", "Ärlig", "Eriksson"]
+  println(names.sorted)
+  println(names sortBy Collator("en").key)
+  println(names sortBy Collator("sv").key)
+```
+
+```text output
+[Eriksson, Zuck, Ärlig, Ångström, Évans]
+[Ångström, Ärlig, Eriksson, Évans, Zuck]
+[Eriksson, Évans, Zuck, Ångström, Ärlig]
+```
+
+## Install
+
+The package's module is `dev.avinlang.collation`. A program depends on it in its `avin.hocon`:
+
+```hocon
+dependencies {
+  collation { git = "github.com/avin-lang/collation", version = "0.0.1" }
+}
+```
+
+It binds the Sysl package [unicode](https://github.com/sysl-lang/unicode), so building a program that
+uses it needs the `sysl` command on the machine, which Homebrew installs along with avin. The program
+built needs nothing, and sorts alike on every machine.
+
+## Comparing and keys
+
+A `Collator` holds one language's order. `compare(a, b)` is -1, 0 or 1, and `key(text)` is the text's
+place in the order as a value, a `SortKey`:
+
+```avin run
+import dev.avinlang.collation.Collator
+
+main()
+  val danish = Collator("da")
+  println(danish.compare("Zeuthen", "Ærø"))
+  println(danish.key("Zeuthen") < danish.key("Ærø"))
+  println(["Ærø", "Zeuthen", "Aalborg"] sortWith danish.compare)
+```
+
+```text output
+-1
+true
+[Zeuthen, Ærø, Aalborg]
+```
+
+- **Keys are the way to sort** more than a few texts: `sortBy` makes each text's key once, and
+  comparing two keys compares bytes. `compare` stops at the first difference and makes no key, which
+  suits a single question.
+- **A key is an immutable value** with an order, equality and a hash. It can be kept, sent to another
+  thread, and be the key of a map, where texts the collator holds equal are one key.
+- **Keys of one collator, or of two made alike, compare with one another**; keys of different languages
+  or options do not. `key.bytes` orders byte by byte, as a database orders a binary column. Bytes kept
+  in a file or a database are made again when `collation.unicodeVersion` or `collation.cldrVersion`
+  changes.
+
+Values are sorted by the texts in them, with whatever breaks a tie after:
+
+```avin run
+import dev.avinlang.collation.Collator
+
+data Entry(word: string, page: int)
+
+main()
+  val swedish = Collator("sv")
+  val index = [Entry("öre", 3), Entry("zon", 9), Entry("å", 1), Entry("zon", 2)]
+  for e in index.sortBy(e -> (swedish.key(e.word), e.page)) do println(s"${e.word} ${e.page}")
+```
+
+```text output
+zon 2
+zon 9
+å 1
+öre 3
+```
+
+## Languages
+
+A language is named by its BCP 47 tag, in capitals or not: `sv`, `pt-BR`, `zh-Hant`. `Collator(tag)`
+is for a tag written in the program, and stops it where the tag is malformed. `Collator.of(tag)` gives a
+`Result`, for a tag that comes from elsewhere:
+
+```avin run
+import dev.avinlang.collation.Collator
+
+main()
+  for tag in ["de-CH", "de-u-co-phonebk", "tlh", "sv--FI"]
+    Collator.of(tag) match
+      Ok(c) -> println(s"$tag: ${c.locale}, ${c.order}")
+      Err(e) -> println(e)
+```
+
+```text output
+de-CH: root, standard
+de-u-co-phonebk: de, phonebook
+tlh: root, standard
+"sv--FI" is not a language tag: it has an empty part at byte 3
+```
+
+- **A language without rules of its own has the common order**, CLDR's root, and `locale` is then
+  `root`. That is so for an unknown language, and also for those the common order is right for, such as
+  English and German. A tag of a region falls back to its language: `sv-FI` finds `sv`.
+- **Some languages have more than one order**, chosen with `-u-co-`: `de-u-co-phonebk` is the German
+  phone book, where `Ärger` is read as `Aerger`, and `es-u-co-trad` the Spanish order in which `ch` and
+  `ll` are letters. `order` tells which was found; one the language does not have falls back to its
+  usual one.
+- **Every other keyword CLDR has for collation** works in the tag: `ks`, `ka`, `kb`, `kc`, `kf`, `kn`,
+  `kr` and `kv`. `el-u-kr-latn-grek` puts Latin letters before Greek ones.
+
+## Options
+
+`CollatorOptions` (imported from `dev.avinlang.collation`) sets the common ones by name, over what the
+language and the tag say:
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `strength` | the language's, nearly always `Tertiary` | The smallest difference that orders two texts: `Primary` letters alone; `Secondary` then accents; `Tertiary` then case; `Quaternary` then punctuation that was ignored; `Identical` then every code point |
+| `punctuation` | the language's, nearly always `Counted` | `Counted` puts spaces and punctuation before digits and letters; `Ignored` passes over them |
+| `caseFirst` | the language's, nearly always small letters | `Lower` puts `polish` before `Polish`, and `Upper` after |
+| `numeric` | `false` | A run of digits is a number, so `item 9` comes before `item 10` |
+
+```avin run
+import dev.avinlang.collation.{Collator, CollatorOptions, Punctuation, Strength}
+
+main()
+  val loose = Collator("en", CollatorOptions(Strength.Primary, Punctuation.Ignored, numeric = true))
+  println(loose.compare("Co-op", "coöp"))
+  println(["step 10", "step-9", "Step 8"] sortBy loose.key)
+```
+
+```text output
+0
+[Step 8, step-9, step 10]
+```
+
+Texts that Unicode holds to be the same, such as `Å` in one character or in two, are always equal. Two
+others may tie: any that differ less than the strength counts, and a few that differ only in characters
+without weight. `Strength.Identical` leaves no such ties, so the order never depends on how the texts
+came.
+
+## Threads
+
+A collator may be made on one thread and used on any, by several at once. They take turns at it, so
+threads that each have much to sort do better with a collator each. Comparing keys takes no turn.
+
+## Versions and speed
+
+SPEED
+
+## Licence
+
+ISC. The orders are made from data files of Unicode and CLDR, which the unicode package carries under
+the Unicode License v3; [LICENSE-UNICODE](LICENSE-UNICODE) is its text, and a program built with this
+package holds data under it.
