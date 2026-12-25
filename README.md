@@ -158,7 +158,17 @@ threads that each have much to sort do better with a collator each. Comparing ke
 
 ## Versions and speed
 
-SPEED
+The orders are those of Unicode 18.0.0 and CLDR 49; `collation.unicodeVersion` and
+`collation.cldrVersion` are the versions a program was built with.
+
+On an Apple silicon Mac, at `-O2`, sorting 10,000 names of about 12 letters for the first time takes
+from 55 to 130 ms by key, depending on the language, and from 300 to 450 ms by `compare`. Making a
+collator takes about 1 ms, and about 80 ms for Chinese, whose rules list tens of thousands of
+characters. `avin run bench/sort -O2` measures it. The package adds 2.8 MB to a program, for the
+weights of every character and the rules of every language.
+
+`avin run bench/conformance -O2 -- <files>` checks `compare` and the keys against the
+`CollationTest_CLDR_*.txt` files of CLDR's `common/uca`.
 
 ## Licence
 

@@ -12,7 +12,7 @@ import dev.avinlang.collation.{Collator, CollatorOptions, Punctuation, SortKey, 
 textOf(line: string) -> Option[string]
   val codes = line.before(";").get.words.map(w -> w.parseInt(16).get)
   if codes.exists(c -> 0xD800 <= c <= 0xDFFF) then None
-  else Some(codes.map(c -> char(c).toString).mkString)
+  else Some(codes.map(c -> char(c).toString).mkString(""))
 
 main(args: Vector[string])
   var failures = 0
