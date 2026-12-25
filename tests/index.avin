@@ -3,7 +3,9 @@ module tests
 // The headings of an index, language by language, and the sections of one.
 import avin.threads.spawn
 
-import dev.avinlang.collation.{AlphabeticIndex, Collator, ErrorKind, IndexGroup, Section}
+import dev.avinlang.collation.{
+  AlphabeticIndex, Collator, CollatorOptions, ErrorKind, IndexGroup, Punctuation, Section
+}
 
 private val Latin = "A B C D E F G H I J K L M N O P Q R S T U V W X Y Z"
 
@@ -240,6 +242,20 @@ indexCollator()
     (alike.tag, alike.locale, alike.order, alike.options),
   )
   assertEq(index.collator.key("Müller 10"), alike.key("Müller 10"))
+
+@test(
+  "a collator with options is not the order of its tag's index, but of the one with the keywords"
+)
+collatorWithOptionsIndex()
+  val passing = Collator("en", CollatorOptions(punctuation = Punctuation.Ignored))
+  assertOrder(passing, ["aardvark", "(abacus)", "abbey"])
+  val plain = AlphabeticIndex("en")
+  assertEq(plain.group("(abacus)"), IndexGroup.Symbol)
+  assertOrder(plain.collator, ["(abacus)", "aardvark", "abbey"])
+  val index = AlphabeticIndex("en-u-ka-shifted")
+  assertEq(index.group("(abacus)"), IndexGroup.Letter("A", 0))
+  for text in ["aardvark", "(abacus)", "abbey"]
+    assertEq(index.collator.key(text), passing.key(text))
 
 @test("in a sorted list a group never comes back, in the languages whose headings do not overlap")
 groupsFollowTheOrder()

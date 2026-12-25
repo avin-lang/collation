@@ -1,7 +1,7 @@
 module tests
 
 // The README's examples, with what it says they print.
-import dev.avinlang.collation.{Collator, CollatorOptions, Punctuation, Strength}
+import dev.avinlang.collation.{AlphabeticIndex, Collator, CollatorOptions, Punctuation, Strength}
 
 @test("the README's first example: by code point, in English and in Swedish")
 readmeFirst()
@@ -34,3 +34,19 @@ readmeOptions()
   val loose = Collator("en", CollatorOptions(Strength.Primary, Punctuation.Ignored, numeric = true))
   assertEq(loose.compare("Co-op", "coöp"), 0)
   assertEq(["step 10", "step-9", "Step 8"] sortBy loose.key, ["Step 8", "step-9", "step 10"])
+
+@test("the README's index, in Swedish and in English")
+readmeIndex()
+  val words = [
+    "Öland", "Zorn", "Åland", "ABBA", "1984", "& Other Stories", "Ωμέγα", "Åre",
+  ]
+  val swedish = AlphabeticIndex("sv").sections(words) map (s -> s.entries)
+  assertEq(
+    swedish,
+    [["& Other Stories"], ["1984"], ["ABBA"], ["Zorn"], ["Åland", "Åre"], ["Öland"], ["Ωμέγα"]],
+  )
+  val english = AlphabeticIndex("en").sections(words) map (s -> s.entries)
+  assertEq(
+    english,
+    [["& Other Stories"], ["1984"], ["ABBA", "Åland", "Åre"], ["Öland"], ["Zorn"], ["Ωμέγα"]],
+  )

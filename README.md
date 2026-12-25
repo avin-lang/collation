@@ -28,7 +28,7 @@ The package's module is `dev.avinlang.collation`. A program depends on it in its
 
 ```hocon
 dependencies {
-  collation { git = "github.com/avin-lang/collation", version = "0.0.1" }
+  collation { git = "github.com/avin-lang/collation", version = "0.0.2" }
 }
 ```
 
@@ -65,7 +65,8 @@ true
 - **Keys of one collator, or of two made alike, compare with one another**; keys of different languages
   or options do not. `key.bytes` orders byte by byte, as a database orders a binary column. Bytes kept
   in a file or a database are made again when `collation.unicodeVersion` or `collation.cldrVersion`
-  changes.
+  changes. Version 0.0.2 changed the orders of `zh-u-co-unihan`, `ja-u-co-unihan`, `ko-u-co-unihan` and
+  `yue-Hant-CN` with neither of them changing, so keys of these kept from 0.0.1 are to be made again.
 
 Values are sorted by the texts in them, with whatever breaks a tie after:
 
@@ -120,10 +121,91 @@ tlh: root, standard
 - **Every other keyword CLDR has for collation** works in the tag: `ks`, `ka`, `kb`, `kc`, `kf`, `kn`,
   `kr` and `kv`. `el-u-kr-latn-grek` puts Latin letters before Greek ones.
 
+## An index
+
+An `AlphabeticIndex` divides sorted entries under the headings of a language, as at the end of a book.
+`sections` takes texts, and `sectionsBy` any values with a text to list each by:
+
+```avin run
+import dev.avinlang.collation.{AlphabeticIndex, IndexGroup}
+
+data Entry(word: string, page: int)
+
+heading(group: IndexGroup) -> string = group match
+  IndexGroup.Letter(label, _) -> label
+  IndexGroup.Digit -> "0–9"
+  IndexGroup.Symbol -> "Symbols"
+  IndexGroup.Other -> "Other scripts"
+
+main()
+  val entries = [
+    Entry("Öland", 3), Entry("Zorn", 9), Entry("Åland", 12), Entry("ABBA", 7), Entry("Zorn", 2),
+    Entry("1984", 5), Entry("& Other Stories", 8), Entry("Ωμέγα", 4), Entry("Åre", 1),
+  ]
+  for tag in ["sv", "en"]
+    println(s"--- $tag")
+    for section in AlphabeticIndex(tag).sectionsBy(entries sortBy (e -> e.page), e -> e.word)
+      println(heading(section.group))
+      for e in section.entries do println(s"  ${e.word}, ${e.page}")
+```
+
+```text output
+--- sv
+Symbols
+  & Other Stories, 8
+0–9
+  1984, 5
+A
+  ABBA, 7
+Z
+  Zorn, 2
+  Zorn, 9
+Å
+  Åland, 12
+  Åre, 1
+Ö
+  Öland, 3
+Other scripts
+  Ωμέγα, 4
+--- en
+Symbols
+  & Other Stories, 8
+0–9
+  1984, 5
+A
+  ABBA, 7
+  Åland, 12
+  Åre, 1
+O
+  Öland, 3
+Z
+  Zorn, 2
+  Zorn, 9
+Other scripts
+  Ωμέγα, 4
+```
+
+- **The sections come in one order**: symbols, digits, the letters as the language has them, and last
+  the words with no heading, which are most often in another script. A section without entries is left
+  out; `labels` has every heading of the language.
+- **A `Letter` has its heading and its place among them**: a heading may be of several letters, as `CS`
+  is in Hungarian, and in Chinese it is the first letter of the reading, or a number of strokes
+  (`12劃`), or whatever else the order chosen goes by. `Symbol` is for punctuation, spaces, symbols,
+  emoji and empty text, and `Digit` for the digits of every script.
+- **Each heading stands once.** Chinese sorts `Adam` far from `阿`, and both are under A: `sections`
+  brings them together, which a heading printed wherever the group changes would not.
+- **Entries the order holds equal stay as they came**, so entries sorted by page first are listed by page.
+- **`group(text)` tells where one text stands.** Groups of one index are ordered as its sections are.
+- **`collator` is the order of the entries**, made from the index's own tag, so the headings and the
+  order agree. Options are keywords of that tag, and count for both: `en-u-ka-shifted` lists `(abacus)`
+  under A, and `en-u-kn` puts 9 before 10. An index takes no `CollatorOptions`, and a collator made with
+  them is not its order: under `Punctuation.Ignored` the collator has `(abacus)` among the words in A,
+  where the index of plain `en` has it under symbols.
+
 ## Options
 
 `CollatorOptions` (imported from `dev.avinlang.collation`) sets the common ones by name, over what the
-language and the tag say:
+language and the tag say. They go with every tag:
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -164,8 +246,10 @@ The orders are those of Unicode 18.0.0 and CLDR 49; `collation.unicodeVersion` a
 On an Apple silicon Mac, at `-O2`, sorting 10,000 names of about 12 letters for the first time takes
 from 55 to 130 ms by key, depending on the language, and from 300 to 450 ms by `compare`. Making a
 collator takes about 1 ms, and about 80 ms for Chinese, whose rules list tens of thousands of
-characters. `avin run bench/sort -O2` measures it. The package adds 2.8 MB to a program, for the
-weights of every character and the rules of every language.
+characters. Making an index takes two to three times as long as making a collator, and dividing texts
+into sections up to about three times as long as sorting them by key. `avin run bench/sort -O2` measures
+it. The package adds 3.6 MB to a program, for the weights of every character and the rules and
+headings of every language.
 
 `avin run bench/conformance -O2 -- <files>` checks `compare` and the keys against the
 `CollationTest_CLDR_*.txt` files of CLDR's `common/uca`.
