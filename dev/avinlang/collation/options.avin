@@ -53,25 +53,73 @@ data CollatorOptions(
 )
 
 impl CollatorOptions
-  // The options as the keywords of a tag's `-u-` extension: `-ks-level1-kn-true`, or nothing where
-  // every option is left at its default.
-  private keywords -> string = strengthKeyword(strength) + punctuationKeyword(punctuation) +
-    caseKeyword(caseFirst) + (if numeric then "-kn-true" else "")
+  // The options as Sysl takes them, with nothing in the place of each that is left at its default.
+  private forLocale -> LocaleOptions = localeOptions(
+    strengthLevel(strength),
+    weighting(punctuation),
+    None,
+    None,
+    caseOrder(caseFirst),
+    if numeric then Some(true) else None,
+    None,
+    None,
+  )
 
-private strengthKeyword(strength: Strength) -> string = strength match
-  Strength.Default -> ""
-  Strength.Primary -> "-ks-level1"
-  Strength.Secondary -> "-ks-level2"
-  Strength.Tertiary -> "-ks-level3"
-  Strength.Quaternary -> "-ks-level4"
-  Strength.Identical -> "-ks-identic"
+private strengthLevel(strength: Strength) -> Option[byte] = strength match
+  Strength.Default -> None
+  Strength.Primary -> Some(1)
+  Strength.Secondary -> Some(2)
+  Strength.Tertiary -> Some(3)
+  Strength.Quaternary -> Some(4)
+  Strength.Identical -> Some(5)
 
-private punctuationKeyword(punctuation: Punctuation) -> string = punctuation match
-  Punctuation.Default -> ""
-  Punctuation.Counted -> "-ka-noignore"
-  Punctuation.Ignored -> "-ka-shifted"
+private weighting(punctuation: Punctuation) -> Option[Weighting] = punctuation match
+  Punctuation.Default -> None
+  Punctuation.Counted -> Some(Weighting.NonIgnorable)
+  Punctuation.Ignored -> Some(Weighting.Shifted)
 
-private caseKeyword(caseFirst: CaseFirst) -> string = caseFirst match
-  CaseFirst.Default -> ""
-  CaseFirst.Lower -> "-kf-lower"
-  CaseFirst.Upper -> "-kf-upper"
+private caseOrder(caseFirst: CaseFirst) -> Option[CaseOrder] = caseFirst match
+  CaseFirst.Default -> None
+  CaseFirst.Lower -> Some(CaseOrder.Lower)
+  CaseFirst.Upper -> Some(CaseOrder.Upper)
+
+@sysl("sh.sysl.unicode.collation.Alternate")
+private data Weighting
+  NonIgnorable
+  Shifted
+  Blanked
+  ShiftTrimmed
+
+@sysl("sh.sysl.unicode.collation.CaseFirst")
+private data CaseOrder
+  Off
+  Upper
+  Lower
+
+@sysl("sh.sysl.unicode.collation.MaxVariable")
+private data LastIgnored
+  Default
+  Space
+  Punct
+  Symbol
+  Currency
+
+// An order of scripts.
+@sysl("sh.sysl.unicode.collation.Reordering")
+private class ScriptOrder
+
+// Every option of CLDR's, each set or left to the tag and the language.
+@sysl("sh.sysl.unicode.collation.LocaleOptions")
+private class LocaleOptions
+
+@sysl("sh.sysl.unicode.collation.LocaleOptions")
+private localeOptions(
+    strength: Option[byte],
+    alternate: Option[Weighting],
+    backwardsSecondary: Option[bool],
+    caseLevel: Option[bool],
+    caseFirst: Option[CaseOrder],
+    numeric: Option[bool],
+    maxVariable: Option[LastIgnored],
+    reorder: Option[ScriptOrder],
+) -> LocaleOptions

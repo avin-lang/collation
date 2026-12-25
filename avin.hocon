@@ -1,5 +1,5 @@
-package { name = "collation", version = "0.0.1", avin = "0.0.85", description = "Collation: sorting and comparing text the way a language's dictionary does, by Unicode's algorithm and CLDR's rules" }
+package { name = "collation", version = "0.0.2", avin = "0.0.85", description = "Collation: sorting and comparing text the way a language's dictionary does, by Unicode's algorithm and CLDR's rules" }
 
 sysl-dependencies {
-  unicode { git = "github.com/sysl-lang/unicode", version = "0.2.0" }
+  unicode { git = "github.com/sysl-lang/unicode", version = "0.3.0" }
 }

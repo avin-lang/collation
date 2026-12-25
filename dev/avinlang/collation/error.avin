@@ -6,9 +6,6 @@ data ErrorKind
   MalformedTag
   // A keyword of the tag's `-u-` extension has a value it does not take, as in `sv-u-ks-level9`.
   BadKeyword
-  // Options were given with one of the few irregular tags older than BCP 47, such as `no-bok`, which
-  // has no place for them. The language's present tag, here `nb`, takes them.
-  IrregularTag
 
 // Why a collator could not be made: the kind of fault, what was found, and the offset in the tag's
 // bytes of the part at fault.
@@ -35,3 +32,8 @@ private badKeyword(tag: string, offset: int) -> CollatorError
     s"\"$tag\" gives the keyword `$key` a value it does not take",
     offset,
   )
+
+// Where the part of `tag` that begins at `from` ends: at the next separator or the tag's end.
+private partEnd(tag: string, from: int) -> int
+  val end = tag.indexWhere(c -> c == '-' or c == '_', from)
+  if end < 0 then tag.byteLength else end

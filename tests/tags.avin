@@ -65,8 +65,8 @@ optionsOverTag()
   assertSame(c, "Müller", "MUELLER")
   assertOrder(c, ["Haus 9", "Haus 10"])
 
-@test("options go into a tag with attributes, a private part, another extension or nothing but one")
-optionsPlacement()
+@test("options work with a tag of attributes, a private part, another extension or nothing but one")
+optionsWithEveryTag()
   val letters = CollatorOptions(Strength.Primary)
   for tag in [
     "sv",
@@ -86,19 +86,30 @@ optionsPlacement()
     assertEq((c.tag, c.options), (tag, letters))
     assertEq(c.compare("z", "å"), if tag startsWith "sv" then -1 else 1, tag)
 
-@test(
-  "a tag older than the rules for tags works alone, and with options is an error, not other rules"
-)
+@test("a tag older than the rules for tags takes options as any other does")
 irregularTags()
   assertEq(source("no-bok"), "no standard")
+  val c = Collator("no-bok", CollatorOptions(Strength.Primary, numeric = true))
+  assertEq((c.tag, c.locale, c.order), ("no-bok", "no", "standard"))
+  assertSame(c, "ås", "AAS")
+  assertOrder(c, ["side 9", "side 10", "zebra", "ærfugl", "øre", "ås"])
+  assertOrder(Collator("no-bok", CollatorOptions(caseFirst = CaseFirst.Lower)), ["bo", "Bo"])
+  val klingon = Collator("i-klingon", CollatorOptions(numeric = true))
+  assertEq((klingon.locale, klingon.order), ("root", "standard"))
+  assertOrder(klingon, ["9", "10"])
+
+@test("a keyword's bad value is an error though an option overrides the keyword")
+badKeywordOverridden() =
   assertEq(
-    refusal("no-bok", CollatorOptions(numeric = true)),
-    "the irregular tag \"no-bok\" takes no options at byte 0",
+    refusal("sv-u-ks-level9", CollatorOptions(Strength.Primary)),
+    "\"sv-u-ks-level9\" gives the keyword `ks` a value it does not take at byte 5",
   )
-  assertEq(
-    Collator.of("i-klingon", CollatorOptions(numeric = true)).err.get.kind,
-    ErrorKind.IrregularTag,
-  )
+
+@test("an option left at its default leaves the tag's keyword and the language's own choice")
+optionsLeftOut()
+  assertOrder(Collator("en-u-kn", CollatorOptions(Strength.Primary)), ["item 9", "item 10"])
+  assertOrder(Collator("da", CollatorOptions(numeric = true)), ["Bo", "bo"])
+  assertOrder(Collator("el-u-kr-latn-grek", CollatorOptions(numeric = true)), ["a", "ω"])
 
 @test("each option equals its keyword")
 optionsAreKeywords()

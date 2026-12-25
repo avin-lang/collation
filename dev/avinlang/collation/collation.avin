@@ -35,12 +35,13 @@ private data TagFaultKind
   Malformed
   BadKeywordValue
   BadRules
+  BadOption
 
 @sysl("sh.sysl.unicode.collation.LocaleError")
 private data TagFault(reason: TagFaultKind, offset: int)
 
-@sysl("sh.sysl.unicode.collation.collator")
-private rulesOf(tag: string) -> Result[Rules, TagFault]
+@sysl("sh.sysl.unicode.collation.collator_with")
+private rulesOf(tag: string, options: LocaleOptions) -> Result[Rules, TagFault]
 
 // The rules a tag leads to, as `locale/order`: `de/phonebook`, `root/standard`.
 @sysl("sh.sysl.unicode.collation.collator_source")
@@ -99,17 +100,9 @@ object Collator
   // that is no tag at all is an error.
   of(tag: string, options: CollatorOptions = CollatorOptions()) -> Result[Collator, CollatorError]
     val source = sourceOf(tag).mapErr(e -> malformed(tag, e.offset))?
-    val full = extended(tag, options.keywords)
-    // An irregular tag stops being one with anything after it, and would lead to other rules.
-    if sourceOf(full.text) != Ok(source)
-      return Err(CollatorError(
-        ErrorKind.IrregularTag,
-        s"the irregular tag \"$tag\" takes no options",
-        0,
-      ))
-    rulesOf(full.text) match
+    rulesOf(tag, options.forLocale) match
       Ok(found) ->
         val (locale, order) = source.splitOnce("/").get
         Ok(Collator(Mutex(found), tag, locale.replace("_", "-"), order, options))
-      Err(TagFault(BadKeywordValue, offset)) -> Err(badKeyword(tag, full.original(offset)))
+      Err(TagFault(BadKeywordValue, offset)) -> Err(badKeyword(tag, offset))
       Err(e) -> fail(s"the rules of $source were refused: $e")

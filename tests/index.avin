@@ -1,0 +1,303 @@
+module tests
+
+// The headings of an index, language by language, and the sections of one.
+import avin.threads.spawn
+
+import dev.avinlang.collation.{AlphabeticIndex, Collator, ErrorKind, IndexGroup, Section}
+
+private val Latin = "A B C D E F G H I J K L M N O P Q R S T U V W X Y Z"
+
+// A group as one word: its heading, or what kind of text has none.
+private named(group: IndexGroup) -> string = group match
+  IndexGroup.Letter(label, _) -> label
+  IndexGroup.Digit -> "digit"
+  IndexGroup.Symbol -> "symbol"
+  IndexGroup.Other -> "other"
+
+// Asserts that the index of `tag` has the headings `labels`, with spaces between, that each stands
+// under itself, and that each text stands where the word beside it says.
+private assertIndex(tag: string, labels: string, places: Vector[(string, string)])
+  val index = AlphabeticIndex(tag)
+  assertEq(index.labels.mkString(" "), labels, tag)
+  for (label, i) in index.labels.zipWithIndex
+    assertEq(index.group(label), IndexGroup.Letter(label, i), tag)
+  assertPlaces(index, places)
+
+private assertPlaces(index: AlphabeticIndex, places: Vector[(string, string)])
+  for (text, expected) in places
+    assertEq(named(index.group(text)), expected, s"${index.collator.tag}: `$text`")
+
+// The sections of `texts`, each as its heading and its texts: `A: Adam, Åland`.
+private listed(tag: string, texts: Vector[string]) -> Vector[string] =
+  AlphabeticIndex(tag).sections(texts).map(s -> s"${named(s.group)}: ${s.entries.mkString(", ")}")
+
+@test("English: every accented letter is under its plain one")
+englishIndex()
+  assertIndex(
+    "en",
+    Latin,
+    [
+      ("Åland", "A"),
+      ("apple", "A"),
+      ("Ñandú", "N"),
+      ("Øre", "O"),
+      ("Ægir", "A"),
+      ("Анна", "other"),
+    ],
+  )
+
+@test("the common order and an unknown language have A to Z")
+unknownIndex()
+  for tag in ["root", "tlh", "und", "x-mine"]
+    assertIndex(tag, Latin, [("Åland", "A"), ("Анна", "other")])
+
+@test("Swedish: Å, Ä and Ö are headings after Z")
+swedishIndex()
+  for tag in ["sv", "sv-FI"]
+    assertIndex(
+      tag,
+      s"$Latin Å Ä Ö",
+      [("Åland", "Å"), ("äpple", "Ä"), ("öl", "Ö"), ("Aarhus", "A"), ("été", "E"), ("Wallin", "W")],
+    )
+
+@test("Swedish in its older order: words in w are under V")
+swedishTraditionalIndex()
+  val index = AlphabeticIndex("sv-u-co-trad")
+  assertEq(index.labels.mkString(" "), "A B C D E F G H I J K L M N O P Q R S T U V X Y Z Å Ä Ö")
+  assertPlaces(index, [("Wallin", "V"), ("Vik", "V"), ("Åberg", "Å")])
+
+@test("Finnish: Å, Ä and Ö are headings after Z")
+finnishIndex() =
+  assertIndex("fi", s"$Latin Å Ä Ö", [("Äijälä", "Ä"), ("Öhman", "Ö"), ("Wirkkala", "W")])
+
+@test("Danish and Norwegian: Æ, Ø and Å are headings, and aa is under Å")
+danishAndNorwegianIndex()
+  for tag in ["da", "nb", "no-bok"]
+    assertIndex(
+      tag,
+      s"$Latin Æ Ø Å",
+      [("Aarhus", "Å"), ("Århus", "Å"), ("Adam", "A"), ("Ægir", "Æ"), ("øre", "Ø")],
+    )
+
+@test("German: an umlaut is under its letter, in the dictionary and in the phone book")
+germanIndex()
+  for tag in ["de", "de-u-co-phonebk"]
+    assertIndex(
+      tag,
+      Latin,
+      [("Äpfel", "A"), ("Öl", "O"), ("Übung", "U"), ("ß", "S"), ("Schule", "S")],
+    )
+
+@test("the German phone book: an umlaut is among the words in its letter and an e")
+germanPhoneBookIndex()
+  val names = ["Goldmann", "Göthe", "Affe", "Goethe", "Ärger", "Adler"]
+  assertEq(listed("de", names), ["A: Adler, Affe, Ärger", "G: Goethe, Goldmann, Göthe"])
+  assertEq(
+    listed("de-u-co-phonebk", names),
+    ["A: Adler, Ärger, Affe", "G: Goethe, Göthe, Goldmann"],
+  )
+
+@test("Spanish: Ñ is a heading after N")
+spanishIndex() =
+  assertIndex(
+    "es",
+    "A B C D E F G H I J K L M N Ñ O P Q R S T U V W X Y Z",
+    [("Ñandú", "Ñ"), ("Nada", "N"), ("árbol", "A"), ("chico", "C"), ("llave", "L")],
+  )
+
+@test("traditional Spanish: words in ch and ll are under C and L, after the others")
+spanishTraditionalIndex()
+  assertEq(
+    listed("es-u-co-trad", ["chico", "lobo", "llama", "cuna", "ñandú"]),
+    ["C: cuna, chico", "L: lobo, llama", "Ñ: ñandú"],
+  )
+
+@test("Estonian: Š, Z and Ž between S and T, and Õ, Ä, Ö and Ü before X")
+estonianIndex() =
+  assertIndex(
+    "et",
+    "A B C D E F G H I J K L M N O P Q R S Š Z Ž T U V W Õ Ä Ö Ü X Y",
+    [("šokk", "Š"), ("zooloog", "Z"), ("žanr", "Ž"), ("õlu", "Õ"), ("üks", "Ü"), ("yen", "Y")],
+  )
+
+@test("Greek: a letter with its marks is under the plain one, and Latin has no heading")
+greekIndex() =
+  assertIndex(
+    "el",
+    "Α Β Γ Δ Ε Ζ Η Θ Ι Κ Λ Μ Ν Ξ Ο Π Ρ Σ Τ Υ Φ Χ Ψ Ω",
+    [
+      ("Άννα", "Α"),
+      ("Ήρα", "Η"),
+      ("ὠδή", "Ω"),
+      ("ᾠδή", "Ω"),
+      ("ΐ", "Ι"),
+      ("ς", "Σ"),
+      ("Anna", "other"),
+    ],
+  )
+
+@test("Hungarian: headings of two and three letters")
+hungarianIndex()
+  assertIndex(
+    "hu",
+    "A B C CS D DZ DZS E F G GY H I J K L LY M N NY O Ö P Q R S SZ T TY U Ü V W X Y Z ZS",
+    [("cukor", "C"), ("Csaba", "CS"), ("dzsem", "DZS"), ("dzéta", "DZ"), ("őr", "Ö"), ("ár", "A")],
+  )
+  assertEq(
+    listed("hu", ["zsír", "csak", "cukor", "Csaba", "zab", "cél"]),
+    ["C: cél, cukor", "CS: Csaba, csak", "Z: zab", "ZS: zsír"],
+  )
+
+@test("Chinese: under the first letter of the reading, with Latin words under the same letter")
+chineseIndex()
+  val index = AlphabeticIndex("zh")
+  assertEq(index.labels.mkString(" "), Latin)
+  assertPlaces(index, [("北京", "B"), ("中国", "Z"), ("上海", "S"), ("Beijing", "B"), ("абв", "other")])
+  assertEq(
+    listed("zh", ["Zoe", "中国", "Adam", "北京", "абв", "阿", "Berlin", "1984"]),
+    ["digit: 1984", "A: 阿, Adam", "B: 北京, Berlin", "Z: 中国, Zoe", "other: абв"],
+  )
+
+@test("Chinese by strokes: under their number, 12 after 2")
+chineseStrokesIndex()
+  val index = AlphabeticIndex("zh-Hant")
+  assertEq((index.labels.length, index.labels(0), index.labels(11)), (53, "1劃", "12劃"))
+  assertPlaces(index, [("一", "1劃"), ("丁", "2劃"), ("國", "11劃"), ("Taipei", "other")])
+  assertEq(
+    listed("zh-Hant", ["Taipei", "國", "中", "丁", "一"]),
+    ["1劃: 一", "2劃: 丁", "4劃: 中", "11劃: 國", "other: Taipei"],
+  )
+
+@test("Chinese by radical and by bopomofo")
+chineseOtherOrdersIndex()
+  val radicals = AlphabeticIndex("zh-u-co-unihan")
+  assertEq((radicals.labels.length, radicals.labels(213)), (214, "龠"))
+  assertPlaces(radicals, [("中", "丨"), ("江", "水")])
+  assertPlaces(AlphabeticIndex("zh-u-co-zhuyin"), [("八", "ㄅ"), ("中", "ㄓ")])
+
+@test("Maltese: IE is a heading among the words in I, and I stands once")
+headingWithinAnotherIndex() =
+  assertEq(
+    listed("mt", ["izda", "ieqaf", "jum", "idea", "iffirma"]),
+    ["I: idea, iffirma, izda", "IE: ieqaf", "J: jum"],
+  )
+
+@test("Russian and Japanese: Latin words are the other ones, last though they sort first or last")
+otherScriptsIndex()
+  assertEq(
+    listed("ru", ["Zebra", "ёлка", "Анна", "ель"]),
+    ["А: Анна", "Е: ёлка, ель", "other: Zebra"],
+  )
+  assertEq(
+    listed("ja", ["日本", "Tokyo", "ガス", "あめ"]),
+    ["あ: あめ", "か: ガス", "other: Tokyo, 日本"],
+  )
+
+@test("texts with no letter first: empty, unweighted, punctuation, symbols, emoji and digits")
+noLetterIndex()
+  assertPlaces(
+    AlphabeticIndex("en"),
+    [
+      ("", "symbol"),
+      ("\u{1}", "symbol"),
+      ("\u{301}", "symbol"),
+      (" lead", "symbol"),
+      ("(a)", "symbol"),
+      ("$5", "symbol"),
+      ("😀", "symbol"),
+      ("👍🏽 yes", "symbol"),
+      ("7 Up", "digit"),
+      ("٣", "digit"),
+      ("１", "digit"),
+      ("\u{200D}a", "A"),
+      ("\u{10FFFF}", "other"),
+    ],
+  )
+
+@test("a text in composed or decomposed characters stands in one place")
+normalizationIndex()
+  assertPlaces(AlphabeticIndex("sv"), [("A\u{30A}land", "Å"), ("\u{212B}land", "Å")])
+  assertPlaces(AlphabeticIndex("en"), [("A\u{30A}land", "A")])
+
+@test("the tag's keywords count for the headings and for the order alike")
+keywordsIndex()
+  val words = ["(abacus)", "axe", "Abbey", "10", "9", "..."]
+  assertEq(
+    listed("en", words),
+    ["symbol: ..., (abacus)", "digit: 10, 9", "A: Abbey, axe"],
+  )
+  assertEq(
+    listed("en-u-ka-shifted-kn", words),
+    ["symbol: ...", "digit: 9, 10", "A: (abacus), Abbey, axe"],
+  )
+
+@test("the index's collator is the one its tag makes, and it tells the language and order")
+indexCollator()
+  val index = AlphabeticIndex("de-AT-u-co-phonebk-kn")
+  val alike = Collator("de-AT-u-co-phonebk-kn")
+  assertEq(
+    (index.collator.tag, index.collator.locale, index.collator.order, index.collator.options),
+    (alike.tag, alike.locale, alike.order, alike.options),
+  )
+  assertEq(index.collator.key("Müller 10"), alike.key("Müller 10"))
+
+@test("in a sorted list a group never comes back, in the languages whose headings do not overlap")
+groupsFollowTheOrder()
+  val words = [
+    "", "(a)", "😀", "7", "42", "Aarhus", "Åland", "Ärger", "Adam", "chico", "cuna", "csak", "dzsem",
+    "Ñandú", "nube", "Öl", "oso", "šokk", "Übung", "Vik", "Wallin", "yen", "zebra", "žanr", "Анна",
+    "Ωμέγα", "中国",
+  ]
+  for tag in ["en", "sv", "sv-u-co-trad", "fi", "da", "nb", "de-u-co-phonebk", "es", "et", "hu"]
+    val index = AlphabeticIndex(tag)
+    val groups = (words sortBy index.collator.key) map index.group
+    assertEq(groups, groups.sorted, tag)
+    assertEq(index.sections(words).flatMap(s -> s.entries), words sortBy index.collator.key, tag)
+
+@test("groups are ordered as the sections are, by place and not by label")
+groupOrder()
+  val index = AlphabeticIndex("sv")
+  val inOrder = ["!", "7", "a", "z", "å", "ä", "ö", "я"] map index.group
+  for i in 0..<inOrder.length
+    for j in 0..<inOrder.length do assertEq(inOrder(i).compare(inOrder(j)), i.compare(j))
+  assertEq(index.group("å"), index.group("Åland"))
+  assertEq(index.group("å").hash, index.group("Åland").hash)
+  assert(IndexGroup.Letter("A", 0).compare(IndexGroup.Letter("Б", 0)) != 0)
+
+@test("sections of nothing, of one text, and of equal texts in the order they came")
+fewEntries()
+  assertEq(AlphabeticIndex("sv").sections([]), [])
+  assertEq(listed("sv", [""]), ["symbol: "])
+  assertEq(listed("sv-u-ks-level1", ["ek", "Ek", "al", "EK"]), ["A: al", "E: ek, Ek, EK"])
+
+data Listing(word: string, page: int)
+
+@test("sections of values by a text in them, with a tie kept as it came")
+sectionsOfValues()
+  val entries = [Listing("ö", 3), Listing("zon", 9), Listing("å", 1), Listing("zon", 2)]
+  val sections = AlphabeticIndex("sv").sectionsBy(entries sortBy (e -> e.page), e -> e.word)
+  assertEq(
+    sections,
+    [
+      Section(IndexGroup.Letter("Z", 25), [Listing("zon", 2), Listing("zon", 9)]),
+      Section(IndexGroup.Letter("Å", 26), [Listing("å", 1)]),
+      Section(IndexGroup.Letter("Ö", 28), [Listing("ö", 3)]),
+    ],
+  )
+
+@test("a tag refused for a collator is refused for an index with the same error")
+refusedIndex()
+  for tag in ["", "sv--FI", "swedish language", "sv-u-ks-level9"]
+    assertEq(AlphabeticIndex.of(tag).err, Collator.of(tag).err, tag)
+  assertEq(AlphabeticIndex.of("sv-u-ks-level9").err.get.kind, ErrorKind.BadKeyword)
+
+@test("several threads use one index at once, and it is used here again after")
+threadsIndex()
+  val index = AlphabeticIndex("sv")
+  val words = ["Öl", "Zebra", "Åland", "Adam", "Åre", "7"]
+  val expected = index.sections(words)
+  val running =
+    Vector.tabulate(8, _ -> spawn(() -> (0..<100) forall (_ -> index.sections(words) == expected)))
+  for t in running do assert(t.join())
+  assertEq(spawn(() -> AlphabeticIndex("sv")).join().sections(words), expected)
+  assertEq(index.sections(words), expected)

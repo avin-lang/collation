@@ -1,0 +1,124 @@
+module dev.avinlang.collation
+
+import avin.threads.Mutex
+
+// Where a text stands in an index. Groups of one index are ordered as its sections are: symbols,
+// digits, the letters in the language's order, and what has no heading. Groups of different indexes
+// mean nothing to one another.
+data IndexGroup
+  // Punctuation, spaces, symbols and currency signs, and texts with nothing to sort by, the empty
+  // one among them.
+  Symbol
+  // Digits, of any script.
+  Digit
+  // Under the heading `label`, which is `labels(position)` of the index.
+  Letter(label: string, position: int)
+  // A letter the index has no heading for, most often one of another script: `Анна` in an English
+  // index, `Anna` in a Russian one.
+  Other
+
+impl IndexGroup
+  // Where the group stands among those of its index, ahead of its label.
+  private place -> (int, int) = self match
+    IndexGroup.Symbol -> (0, 0)
+    IndexGroup.Digit -> (1, 0)
+    IndexGroup.Letter(_, position) -> (2, position)
+    IndexGroup.Other -> (3, 0)
+
+impl Ord for IndexGroup
+  compare(other: IndexGroup) -> int = (self, other) match
+    (IndexGroup.Letter(a, i), IndexGroup.Letter(b, j)) -> (i, a).compare((j, b))
+    _ -> place.compare(other.place)
+
+// A part of an index: the entries that stand together, in order.
+//
+// - `group`: What they stand under.
+// - `entries`: The entries, of which there is at least one.
+data Section[T](group: IndexGroup, entries: Vector[T])
+
+@sysl("sh.sysl.unicode.collation.IndexGroup")
+private data FoundGroup
+  Letter(label: string)
+  Digit
+  Symbol
+  Other
+
+// The headings of one language, ready for use.
+@sysl("sh.sysl.unicode.collation.AlphabeticIndex")
+private class Headings
+  labels() -> Vector[string]
+  group(text: string) -> FoundGroup
+
+@sysl("sh.sysl.unicode.collation.alphabetic_index")
+private headingsOf(tag: string) -> Result[Headings, TagFault]
+
+// The index of a book or a list of names in one language: the headings it is divided under, which of
+// them a text stands under, and the order of the entries. `Åland` is under A in English and under Å,
+// after Z, in Swedish:
+//
+// ```
+// import dev.avinlang.collation.AlphabeticIndex
+//
+// main()
+//   for section in AlphabeticIndex("sv").sections(["Öl", "Zebra", "Åland", "Adam", "Åre"])
+//     println(section)
+//   // prints Section(Letter(A, 0), [Adam])
+//   // prints Section(Letter(Z, 25), [Zebra])
+//   // prints Section(Letter(Å, 26), [Åland, Åre])
+//   // prints Section(Letter(Ö, 28), [Öl])
+// ```
+//
+// The headings are CLDR's for the language, and those of the common order, A to Z, where it has none.
+// Making an index reads its language's rules, so make one and keep it. It never changes, and any
+// number of threads may use one at once, taking turns.
+//
+// - `collator`: The order of its entries, made from the same tag as the headings, so that the two
+//   always agree.
+// - `labels`: Every heading, in order.
+class AlphabeticIndex private (
+    private val headings: Mutex[Headings],
+    val collator: Collator,
+    val labels: Vector[string],
+    private val positions: Map[string, int],
+): Sendable
+  // Where `text` stands. Case makes no difference, nor does an accent the language does not make a
+  // letter of.
+  group(text: string) -> IndexGroup = headings.with(h -> h.group(text)) match
+    FoundGroup.Letter(label) -> IndexGroup.Letter(label, positions(label))
+    FoundGroup.Digit -> IndexGroup.Digit
+    FoundGroup.Symbol -> IndexGroup.Symbol
+    FoundGroup.Other -> IndexGroup.Other
+
+  // `texts` in sections, as `sectionsBy` divides them.
+  sections(texts: Iterable[string]) -> Vector[Section[string]] = sectionsBy(texts, text -> text)
+
+  // `entries` in sections by the text each is listed as: one section for each group that has any, in
+  // the groups' order, and the entries of each in the collator's. Entries it holds equal stay in the
+  // order they came, so entries sorted by page beforehand are listed by page.
+  //
+  // This is not always what a heading put wherever the group changes in a sorted list would give.
+  // Chinese sorts `Adam` far from `阿`, though both are under A, and Maltese sorts the words under IE
+  // among those under I; here each heading stands once.
+  sectionsBy[T](entries: Iterable[T], text: T -> string) -> Vector[Section[T]]
+    val sorted = entries.toVector sortBy (entry -> collator.key(text(entry)))
+    val byGroup = sorted groupBy (entry -> group(text(entry)))
+    byGroup.toVector.sortBy((group, _) -> group).map((group, members) -> Section(group, members))
+
+// Making indexes from language tags.
+object AlphabeticIndex
+  // The index of `tag`, for a tag written in the program: one that is refused traps with the error's
+  // message. `AlphabeticIndex.of` gives the error for a tag that comes from elsewhere.
+  apply(tag: string) -> AlphabeticIndex = AlphabeticIndex.of(tag) match
+    Ok(index) -> index
+    Err(e) -> fail(s"$e")
+
+  // The index of the language `tag` names, which is read, and refused, as `Collator.of` does. An
+  // option for the entries' order is a keyword of the tag, which the headings heed too:
+  // `en-u-ka-shifted` passes over punctuation, and has `(abacus)` under A.
+  of(tag: string) -> Result[AlphabeticIndex, CollatorError]
+    val collator = Collator.of(tag)?
+    val headings = headingsOf(tag) match
+      Ok(found) -> found
+      Err(e) -> fail(s"the index of \"$tag\" was refused: $e")
+    val labels = headings.labels()
+    Ok(AlphabeticIndex(Mutex(headings), collator, labels, labels.zipWithIndex.toMap))
