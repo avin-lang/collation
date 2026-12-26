@@ -35,6 +35,15 @@ readmeOptions()
   assertEq(loose.compare("Co-op", "coöp"), 0)
   assertEq(["step 10", "step-9", "Step 8"] sortBy loose.key, ["Step 8", "step-9", "step 10"])
 
+@test("the README's index with options")
+readmeIndexOptions()
+  val options = CollatorOptions(punctuation = Punctuation.Ignored, numeric = true)
+  val sections = AlphabeticIndex("en", options).sections(["item 10", "(abacus)", "item 9", "axe"])
+  assertEq(
+    sections map (s -> s"$s"),
+    ["Section(Letter(A, 0), [(abacus), axe])", "Section(Letter(I, 8), [item 9, item 10])"],
+  )
+
 @test("the README's index, in Swedish and in English")
 readmeIndex()
   val words = [

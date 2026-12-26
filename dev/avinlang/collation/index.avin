@@ -49,8 +49,8 @@ private class Headings
   labels() -> Vector[string]
   group(text: string) -> FoundGroup
 
-@sysl("sh.sysl.unicode.collation.alphabetic_index")
-private headingsOf(tag: string) -> Result[Headings, TagFault]
+@sysl("sh.sysl.unicode.collation.alphabetic_index_with")
+private headingsOf(tag: string, options: LocaleOptions) -> Result[Headings, TagFault]
 
 // The index of a book or a list of names in one language: the headings it is divided under, which of
 // them a text stands under, and the order of the entries. `Åland` is under A in English and under Å,
@@ -72,8 +72,19 @@ private headingsOf(tag: string) -> Result[Headings, TagFault]
 // Making an index reads its language's rules, so make one and keep it. It never changes, and any
 // number of threads may use one at once, taking turns.
 //
-// - `collator`: The order of its entries, made from the same tag as the headings, so that the two
-//   always agree.
+// It takes the options a `Collator` does. `punctuation` chooses what is passed over at the start of a
+// text: ignored, `(abacus)` is under A and not among the symbols.
+//
+// ```
+// import dev.avinlang.collation.{AlphabeticIndex, CollatorOptions, Punctuation}
+//
+// main()
+//   val index = AlphabeticIndex("en", CollatorOptions(punctuation = Punctuation.Ignored))
+//   println(index.group("(abacus)")) // prints Letter(A, 0)
+// ```
+//
+// - `collator`: The order of its entries, made from the same tag and options as the headings, so that
+//   the two always agree.
 // - `labels`: Every heading, in order.
 class AlphabeticIndex private (
     private val headings: Mutex[Headings],
@@ -108,16 +119,20 @@ class AlphabeticIndex private (
 object AlphabeticIndex
   // The index of `tag`, for a tag written in the program: one that is refused traps with the error's
   // message. `AlphabeticIndex.of` gives the error for a tag that comes from elsewhere.
-  apply(tag: string) -> AlphabeticIndex = AlphabeticIndex.of(tag) match
-    Ok(index) -> index
-    Err(e) -> fail(s"$e")
+  apply(tag: string, options: CollatorOptions = CollatorOptions()) -> AlphabeticIndex =
+    AlphabeticIndex.of(tag, options) match
+      Ok(index) -> index
+      Err(e) -> fail(s"$e")
 
-  // The index of the language `tag` names, which is read, and refused, as `Collator.of` does. An
-  // option for the entries' order is a keyword of the tag, which the headings heed too:
-  // `en-u-ka-shifted` passes over punctuation, and has `(abacus)` under A.
-  of(tag: string) -> Result[AlphabeticIndex, CollatorError]
-    val collator = Collator.of(tag)?
-    val headings = headingsOf(tag) match
+  // The index of the language `tag` names, which is read, and refused, as `Collator.of` does. The
+  // options are those of the entries' order, which the headings heed too, and override the same
+  // keywords of the tag.
+  of(
+      tag: string,
+      options: CollatorOptions = CollatorOptions(),
+  ) -> Result[AlphabeticIndex, CollatorError]
+    val collator = Collator.of(tag, options)?
+    val headings = headingsOf(tag, options.forLocale) match
       Ok(found) -> found
       Err(e) -> fail(s"the index of \"$tag\" was refused: $e")
     val labels = headings.labels()

@@ -28,7 +28,7 @@ The package's module is `dev.avinlang.collation`. A program depends on it in its
 
 ```hocon
 dependencies {
-  collation { git = "github.com/avin-lang/collation", version = "0.0.2" }
+  collation { git = "github.com/avin-lang/collation", version = "0.0.3" }
 }
 ```
 
@@ -67,6 +67,9 @@ true
   in a file or a database are made again when `collation.unicodeVersion` or `collation.cldrVersion`
   changes. Version 0.0.2 changed the orders of `zh-u-co-unihan`, `ja-u-co-unihan`, `ko-u-co-unihan` and
   `yue-Hant-CN` with neither of them changing, so keys of these kept from 0.0.1 are to be made again.
+  Version 0.0.3 corrects two orders of numbers, so keys kept from an earlier version are to be made
+  again where they are of a collator with both `kb` and `kn` (`en-u-kb-kn`, `fr-CA-u-kn`), or hold a
+  number of 513 digits or more and are of one with `numeric` and punctuation ignored.
 
 Values are sorted by the texts in them, with whatever breaks a tie after:
 
@@ -196,11 +199,26 @@ Other scripts
   brings them together, which a heading printed wherever the group changes would not.
 - **Entries the order holds equal stay as they came**, so entries sorted by page first are listed by page.
 - **`group(text)` tells where one text stands.** Groups of one index are ordered as its sections are.
-- **`collator` is the order of the entries**, made from the index's own tag, so the headings and the
-  order agree. Options are keywords of that tag, and count for both: `en-u-ka-shifted` lists `(abacus)`
-  under A, and `en-u-kn` puts 9 before 10. An index takes no `CollatorOptions`, and a collator made with
-  them is not its order: under `Punctuation.Ignored` the collator has `(abacus)` among the words in A,
-  where the index of plain `en` has it under symbols.
+- **`collator` is the order of the entries**, made from the index's own tag and options, so the headings
+  and the order agree.
+
+An index takes the [options](#options) a collator does, or their keywords in the tag, and they count
+for the headings and the order alike. With punctuation ignored it is passed over at the start of a
+text, so `(abacus)` is under A, and with `numeric` the entries under a heading put 9 before 10:
+
+```avin run
+import dev.avinlang.collation.{AlphabeticIndex, CollatorOptions, Punctuation}
+
+main()
+  val options = CollatorOptions(punctuation = Punctuation.Ignored, numeric = true)
+  val words = ["item 10", "(abacus)", "item 9", "axe"]
+  for section in AlphabeticIndex("en", options).sections(words) do println(section)
+```
+
+```text output
+Section(Letter(A, 0), [(abacus), axe])
+Section(Letter(I, 8), [item 9, item 10])
+```
 
 ## Options
 

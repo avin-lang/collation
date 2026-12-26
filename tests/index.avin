@@ -1,10 +1,12 @@
 module tests
 
 // The headings of an index, language by language, and the sections of one.
+import avin.actors.{Behaviour, Stop}
+import avin.actors
 import avin.threads.spawn
 
 import dev.avinlang.collation.{
-  AlphabeticIndex, Collator, CollatorOptions, ErrorKind, IndexGroup, Punctuation, Section
+  AlphabeticIndex, Collator, CollatorOptions, ErrorKind, IndexGroup, Punctuation, Section, Strength
 }
 
 private val Latin = "A B C D E F G H I J K L M N O P Q R S T U V W X Y Z"
@@ -244,7 +246,7 @@ indexCollator()
   assertEq(index.collator.key("Müller 10"), alike.key("Müller 10"))
 
 @test(
-  "a collator with options is not the order of its tag's index, but of the one with the keywords"
+  "a collator with options is not the order of an index made without them, but of one with keywords"
 )
 collatorWithOptionsIndex()
   val passing = Collator("en", CollatorOptions(punctuation = Punctuation.Ignored))
@@ -317,3 +319,69 @@ threadsIndex()
   for t in running do assert(t.join())
   assertEq(spawn(() -> AlphabeticIndex("sv")).join().sections(words), expected)
   assertEq(index.sections(words), expected)
+
+@test("an index with punctuation ignored has (abacus) under A, and counted, among the symbols")
+indexOptionsPunctuation()
+  val words = ["axe", "(abacus)", "Abbey"]
+  val ignored = CollatorOptions(punctuation = Punctuation.Ignored)
+  val passing = AlphabeticIndex("en", ignored)
+  assertEq(passing.group("(abacus)"), IndexGroup.Letter("A", 0))
+  assertEq(
+    passing.sections(words),
+    [Section(IndexGroup.Letter("A", 0), ["(abacus)", "Abbey", "axe"])],
+  )
+  assertEq(
+    AlphabeticIndex.of("en", ignored).map(i -> i.group("(abacus)")),
+    Ok(passing.group("(abacus)")),
+  )
+  assertEq(AlphabeticIndex("en").group("(abacus)"), IndexGroup.Symbol)
+  val counted = CollatorOptions(punctuation = Punctuation.Counted)
+  assertEq(AlphabeticIndex("en-u-ka-shifted", counted).group("(abacus)"), IndexGroup.Symbol)
+
+@test("an index's numeric option orders the entries of a section by number")
+indexOptionsNumeric()
+  val words = ["item 10", "item 9"]
+  val index = AlphabeticIndex("en", CollatorOptions(numeric = true))
+  assertEq(
+    index.sections(words),
+    [Section(IndexGroup.Letter("I", 8), ["item 9", "item 10"])],
+  )
+  assertEq(
+    AlphabeticIndex("en").sections(words),
+    [Section(IndexGroup.Letter("I", 8), ["item 10", "item 9"])],
+  )
+
+@test("an index's collator has the options of the index, and without any they are the default")
+indexOptionsDefault()
+  val options = CollatorOptions(Strength.Primary, numeric = true)
+  assertEq(AlphabeticIndex("sv", options).collator.options, options)
+  val plain = AlphabeticIndex("sv")
+  val given = AlphabeticIndex("sv", CollatorOptions())
+  assertEq((plain.collator.options, given.collator.options), (CollatorOptions(), CollatorOptions()))
+  val words = ["Öl", "(abacus)", "item 10", "item 9", "7", "Åre"]
+  assertEq(plain.sections(words), given.sections(words))
+  assertEq(plain.labels, given.labels)
+
+@test("a malformed tag with options is an error from of and a trap from apply")
+indexOptionsRefused()
+  val options = CollatorOptions(numeric = true)
+  assertEq(AlphabeticIndex.of("sv--FI", options).err, Collator.of("sv--FI", options).err)
+  assertEq(AlphabeticIndex.of("sv--FI", options).err.get.kind, ErrorKind.MalformedTag)
+  // The trap is the actor's, which ends with its message.
+  val making = actors.spawn(
+    Behaviour[string]("Making", _ -> tag -> println(AlphabeticIndex(tag, options).labels)),
+    onFailure = Stop,
+  )
+  making.tell("sv--FI")
+  assertEq(
+    s"${making.ended().await()}",
+    "Failed(\"sv--FI\" is not a language tag: it has an empty part at byte 3)",
+  )
+
+@test("an index of numbers beside accents, with backwards accents and numeric, has them in order")
+indexOptionsNumericBackwards()
+  val index = AlphabeticIndex("en-u-kb", CollatorOptions(numeric = true))
+  assertEq(
+    index.sections(["e1é", "é1e"]),
+    [Section(IndexGroup.Letter("E", 4), ["é1e", "e1é"])],
+  )

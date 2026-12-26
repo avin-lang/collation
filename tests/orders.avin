@@ -124,3 +124,12 @@ sortingEntries()
   val c = Collator("sv")
   val index = [Entry("ö", 3), Entry("zon", 9), Entry("å", 1), Entry("zon", 2)]
   assertEq(index.sortBy(e -> (c.key(e.word), e.page)).map(e -> e.page), [2, 9, 1, 3])
+
+@test("numeric with backwards accents: a number's digit count does not part the accents around it")
+numericWithBackwardsAccents()
+  for tag in ["en-u-kb-kn", "fr-CA-u-kn"] do assertOrder(tag, ["é1e", "e1é"])
+
+@test("numeric with punctuation ignored: a number of 513 digits or more keeps its digit count")
+numericLongNumbersIgnoringPunctuation()
+  val c = Collator("en", CollatorOptions(punctuation = Punctuation.Ignored, numeric = true))
+  assertOrder(c, ["9".repeat(513), "1".repeat(514)])
